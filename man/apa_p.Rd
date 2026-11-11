@@ -20,6 +20,14 @@ comparison brackets, and per-row labels (pie/bar proportion tests,
 regression coefficient labels). Grouped plots are handled panel by panel.
 }
 \details{
+In the subtitle and caption it also writes any other number that
+'ggstatsplot' shows in scientific notation (an effect size such as
+\code{1.14e-03}) with fixed decimals (two, or three when two would show 0.00),
+from the exact value when it is stored with the plot; and it marks a
+confidence interval that ends at exactly 1 (the one-sided intervals of
+omega/eta/epsilon squared and Cramer's V that 'effectsize' computes by
+default) as one-sided: \verb{CI95\%, one-sided [0.04, 1.00]}.
+
 Each new value is computed from the exact p-value that 'ggstatsplot' stored
 with the plot. Before replacing, the function checks that this exact value
 rounds to the text currently shown; if it does not (or cannot be found),

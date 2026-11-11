@@ -1,0 +1,304 @@
+# Layout of the statistics drawn on a raincloud (and on the pairwise brackets
+# of ggbetweenstats()/ggwithinstats()): rows of pairwise brackets above the
+# data, the labels of the group centres in one row below it, and an optional
+# compact letter display. The two layout functions are written once, as code
+# text: the package evaluates that text, and the recipes write the same text
+# into the code they return, so a recipe places everything exactly where the
+# BetterGG function does.
+
+.rain_layout_code <- function() {
+  paste(c(
+    "# Axis breaks: inside the response scale when it is given, otherwise round numbers",
+    "# just covering the data (every whole number of a short rating scale).",
+    "figure_axis_breaks <- function(values, limits = NULL) {",
+    "  if (!is.null(limits)) {",
+    "    if (all(limits == round(limits)) && diff(limits) <= 12) return(seq(limits[1], limits[2]))",
+    "    breaks <- pretty(limits)",
+    "    return(breaks[breaks >= limits[1] - 1e-9 & breaks <= limits[2] + 1e-9])",
+    "  }",
+    "  span <- range(values, na.rm = TRUE)",
+    "  if (all(values == round(values), na.rm = TRUE) && diff(span) <= 12) return(seq(span[1], span[2]))",
+    "  breaks <- pretty(span)",
+    "  low <- max(breaks[breaks <= span[1] + 1e-9])",
+    "  high <- min(breaks[breaks >= span[2] - 1e-9])",
+    "  breaks[breaks >= low & breaks <= high]",
+    "}",
+    "",
+    "# Room for the statistics, in shares of a panel of reference size (90 mm tall,",
+    "# 150 mm wide): rows of pairwise brackets above the data, the labels of the",
+    "# group centres below it. Text does not shrink with the data, so the room it",
+    "# needs is set in millimetres, not in data units. When the groups are closer",
+    "# than a label is wide, every second label goes one row lower.",
+    "figure_rain_space <- function(low, high, rows = 0L, labels = TRUE, horizontal = FALSE,",
+    "                              groups = 1L, width = 150) {",
+    "  panel <- if (horizontal) width else 90",
+    "  row <- if (horizontal) 6.5 else 5.5",
+    "  stagger <- labels && !horizontal && groups > 1L && width / groups < 26",
+    "  label <- if (horizontal) 27 else if (stagger) 11 else 7",
+    "  gap <- 2.5",
+    "  top <- if (rows > 0L) (gap + rows * row) / panel else 0",
+    "  bottom <- if (labels) label / panel else 0",
+    "  # beyond 75% of the panel the rows are squeezed (draw the figure taller)",
+    "  if (top + bottom > 0.75) top <- 0.75 - bottom",
+    "  span <- high - low",
+    "  if (!is.finite(span) || span <= 0) span <- max(1, abs(high))",
+    "  total <- span / (1 - top - bottom)",
+    "  lower <- stagger & seq_len(groups) %% 2L == 0L",
+    "  list(",
+    "    label_at = low - (2.5 + 4 * lower) * total / panel,",
+    "    first_row = high + gap * total / panel,",
+    "    row_step = if (rows > 0L) (top * total - gap * total / panel) / rows else 0,",
+    "    limits = c(low - bottom * total, high + top * total)",
+    "  )",
+    "}",
+    "",
+    "# Row of each pairwise bracket (1 = lowest). Short brackets go first; a bracket",
+    "# sits one row above every bracket it overlaps or touches, so brackets that",
+    "# share no group can share a row and no label is drawn over another bracket.",
+    "figure_bracket_rows <- function(from, to) {",
+    "  left <- pmin(from, to)",
+    "  right <- pmax(from, to)",
+    "  rows <- integer(length(left))",
+    "  for (i in order(right - left, left, right)) {",
+    "    below <- which(rows > 0L & left <= right[i] & right >= left[i])",
+    "    rows[i] <- if (length(below)) max(rows[below]) + 1L else 1L",
+    "  }",
+    "  rows",
+    "}"
+  ), collapse = "\n")
+}
+
+.rain_layout_env <- local({
+  env <- new.env(parent = baseenv())
+  eval(parse(text = .rain_layout_code(), keep.source = FALSE), env)
+  env
+})
+
+.check_y_limits <- function(y.limits, values) {
+  if (is.null(y.limits)) return(invisible(NULL))
+  if (!is.numeric(y.limits) || length(y.limits) != 2L || anyNA(y.limits) || y.limits[1] >= y.limits[2]) {
+    stop("BetterGG: 'y.limits' must be two increasing numbers, e.g. c(1, 7).", call. = FALSE)
+  }
+  r <- range(values, na.rm = TRUE)
+  if (r[1] < y.limits[1] || r[2] > y.limits[2]) {
+    stop("BetterGG: the data run from ", format(r[1]), " to ", format(r[2]),
+      ", outside y.limits = c(", y.limits[1], ", ", y.limits[2], ").", call. = FALSE)
+  }
+  invisible(NULL)
+}
+
+# Place the pairwise brackets (or letters) and the centrality labels of one
+# ggstatsplot between/within plot. `labels`: move the centrality labels into
+# one row under the data (rainclouds); FALSE keeps ggstatsplot's.
+.place_statistics <- function(plot, labels, horizontal, y.limits = NULL, letters = FALSE, alpha = 0.05,
+                              width = 150) {
+  if (!inherits(plot, "ggplot")) return(plot)
+  geoms <- vapply(plot$layers, function(l) class(l$geom)[1], "")
+  signif <- which(geoms == "GeomSignif")
+  repel <- which(geoms == "GeomLabelRepel")
+  if (!labels && !length(signif) && !isTRUE(letters) && is.null(y.limits)) return(plot)
+  xname <- rlang::as_name(plot$mapping$x)
+  yname <- rlang::as_name(plot$mapping$y)
+  values <- plot$data[[yname]]
+  .check_y_limits(y.limits, values)
+  lv <- levels(droplevels(as.factor(plot$data[[xname]])))
+  breaks <- .rain_layout_env$figure_axis_breaks(values, y.limits)
+  range_y <- range(c(breaks, y.limits %||% range(values, na.rm = TRUE)))
+
+  mpc <- tryCatch(ggstatsplot::extract_stats(plot)$pairwise_comparisons_data, error = function(e) NULL)
+  letter_layer <- NULL
+  rows <- 0L
+  if (isTRUE(letters)) {
+    if (length(signif)) plot$layers <- plot$layers[-signif]
+    geoms <- vapply(plot$layers, function(l) class(l$geom)[1], "")
+    repel <- which(geoms == "GeomLabelRepel")
+    signif <- integer()
+    if (!is.null(mpc) && nrow(mpc)) {
+      if (!"p.value" %in% names(mpc)) {
+        stop("BetterGG: pairwise.display = \"letters\" needs p-values; Bayesian pairwise ",
+          "comparisons have none.", call. = FALSE)
+      }
+      rows <- 1L
+    }
+  } else if (length(signif)) {
+    cmp <- plot$layers[[signif[1]]]$stat_params$comparisons
+    pos <- vapply(cmp, function(p) as.numeric(match(as.character(p), lv)), numeric(2))
+    bracket_rows <- .rain_layout_env$figure_bracket_rows(pos[1, ], pos[2, ])
+    rows <- max(bracket_rows)
+  }
+  space <- .rain_layout_env$figure_rain_space(range_y[1], range_y[2], rows = rows,
+    labels = labels && length(repel) > 0L, horizontal = horizontal, groups = length(lv), width = width)
+
+  if (length(signif)) {
+    l <- plot$layers[[signif[1]]]
+    new <- ggplot2::ggproto(NULL, l)
+    params <- l$stat_params
+    params$y_position <- space$first_row + (bracket_rows - 1L) * space$row_step
+    params$margin_top <- 0
+    params$step_increase <- 0
+    new$stat_params <- params
+    plot$layers[[signif[1]]] <- new
+  }
+  if (isTRUE(letters) && rows > 0L) {
+    let <- .letters_from_pairs(lv, mpc$group1, mpc$group2, mpc$p.value, alpha)
+    ld <- data.frame(level = factor(lv, levels = lv), y = space$first_row, letters = let)
+    names(ld)[1] <- xname
+    letter_layer <- ggplot2::geom_text(
+      data = ld, mapping = ggplot2::aes(x = .data[[xname]], y = .data$y, label = .data$letters),
+      inherit.aes = FALSE, size = 4, vjust = if (horizontal) 0.5 else 0, hjust = if (horizontal) 0 else 0.5,
+      fontface = "bold", colour = "black"
+    )
+    plot <- .letters_note(plot, mpc, alpha)
+  }
+
+  if (labels && length(repel)) {
+    old <- plot$layers[[repel[1]]]
+    d <- old$data
+    d[[yname]] <- space$label_at[match(as.character(d[[xname]]), lv)]
+    keep <- old$aes_params[intersect(names(old$aes_params), c("size", "colour", "family", "fontface", "alpha"))]
+    args <- utils::modifyList(list(size = 3), keep)
+    plot$layers[[repel[1]]] <- do.call(ggplot2::geom_text, c(list(
+      data = d, mapping = old$mapping, inherit.aes = FALSE, parse = TRUE,
+      vjust = if (horizontal) 0.5 else 1, hjust = if (horizontal) 1 else 0.5
+    ), args))
+  }
+  extra <- list(
+    letter_layer,
+    ggplot2::geom_blank(
+      data = stats::setNames(data.frame(factor(lv[1], levels = lv), space$limits), c(xname, yname)),
+      mapping = ggplot2::aes(x = .data[[xname]], y = .data[[yname]]), inherit.aes = FALSE
+    )
+  )
+  plot$layers <- c(plot$layers, Filter(Negate(is.null), extra))
+  # The axis covers the data (or y.limits) only, not the bracket and label rows.
+  plot <- .cap_y_axis(plot, breaks)
+  plot
+}
+
+# The same for every panel of a grouped (patchwork) plot.
+.place_all <- function(plot, ...) {
+  if (inherits(plot, "patchwork")) plot$patches$plots <- lapply(plot$patches$plots, .place_statistics, ...)
+  .place_statistics(plot, ...)
+}
+
+# The y axis covers the response scale (or the data) only: ticks inside it,
+# line capped, keeping ggstatsplot's own y scale and its secondary-axis note.
+.cap_y_axis <- function(plot, breaks) {
+  sc <- plot$scales$get_scales("y")
+  new <- if (is.null(sc)) ggplot2::scale_y_continuous() else sc$clone()
+  new$breaks <- breaks
+  new$guide <- ggplot2::guide_axis(cap = "both")
+  suppressMessages(plot + new)
+}
+
+#' Compact letter display of pairwise comparisons
+#'
+#' Groups that share a letter do not differ significantly (p at or above
+#' `alpha`); groups with no letter in common do. Letters are assigned with the
+#' insert-absorb algorithm (Piepho, 2004), starting with "a" at the first
+#' group.
+#'
+#' @param groups Group names, in display order.
+#' @param group1,group2,p.value One element per pairwise comparison.
+#' @param alpha Significance level.
+#' @return A character vector of letters, one per group.
+#' @examples
+#' pairwise_letters(c("A", "B", "C"), c("A", "A", "B"), c("B", "C", "C"),
+#'   c(0.20, 0.01, 0.03))
+#' @export
+pairwise_letters <- function(groups, group1, group2, p.value, alpha = 0.05) {
+  .letters_from_pairs(groups, group1, group2, p.value, alpha)
+}
+
+.letters_from_pairs <- function(groups, group1, group2, p.value, alpha = 0.05) {
+  groups <- as.character(groups)
+  k <- length(groups)
+  if (length(group1) != length(group2) || length(group1) != length(p.value)) {
+    stop("BetterGG: group1, group2 and p.value must have the same length.", call. = FALSE)
+  }
+  if (anyNA(p.value)) stop("BetterGG: a pairwise p-value is missing.", call. = FALSE)
+  differ <- matrix(FALSE, k, k)
+  i <- match(as.character(group1), groups)
+  j <- match(as.character(group2), groups)
+  if (anyNA(i) || anyNA(j)) stop("BetterGG: a pairwise comparison names an unknown group.", call. = FALSE)
+  sig <- p.value < alpha
+  differ[cbind(i[sig], j[sig])] <- TRUE
+  differ[cbind(j[sig], i[sig])] <- TRUE
+  # columns: sets of groups sharing a letter (logical vectors)
+  cols <- list(rep(TRUE, k))
+  for (a in seq_len(k - 1L)) {
+    for (b in seq(a + 1L, k)) {
+      if (!differ[a, b]) next
+      out <- list()
+      for (cl in cols) {
+        if (cl[a] && cl[b]) {
+          c1 <- cl; c1[a] <- FALSE
+          c2 <- cl; c2[b] <- FALSE
+          out <- c(out, list(c1, c2))
+        } else {
+          out <- c(out, list(cl))
+        }
+      }
+      # absorb: drop a column contained in another one (and duplicates)
+      keep <- rep(TRUE, length(out))
+      for (p in seq_along(out)) {
+        for (q in seq_along(out)) {
+          if (p == q || !keep[q]) next
+          if (all(out[[p]] <= out[[q]]) && (any(out[[p]] < out[[q]]) || p > q)) {
+            keep[p] <- FALSE
+            break
+          }
+        }
+      }
+      cols <- out[keep]
+    }
+  }
+  # letter order: by the first group each column contains, then the next
+  key <- vapply(cols, function(cl) paste(sprintf("%04d", which(cl)), collapse = ""), "")
+  cols <- cols[order(key)]
+  if (length(cols) > 26L) stop("BetterGG: more than 26 letters needed.", call. = FALSE)
+  vapply(seq_len(k), function(g) {
+    paste(letters[which(vapply(cols, function(cl) cl[g], TRUE))], collapse = "")
+  }, "")
+}
+
+# The secondary-axis note for letters: which test, the adjustment and alpha.
+.letters_note <- function(plot, mpc, alpha) {
+  sc <- plot$scales$get_scales("y")
+  if (is.null(sc)) return(plot)
+  test <- sub("'", "\\'", unique(as.character(mpc$test))[1], fixed = TRUE)
+  adj <- unique(as.character(mpc$p.adjust.method %||% "None"))[1]
+  sub <- if (identical(adj, "None")) "unadj." else paste0("'", adj, "'-adj.")
+  new <- sc$clone()
+  new$secondary.axis$name <- parse(text = paste0(
+    "list('Pairwise test:'~bold('", test, "'), 'Same letter:'~italic(p)[", sub, "] >= ",
+    format(alpha, scientific = FALSE, trim = TRUE), ")"
+  ))
+  suppressMessages(plot + new)
+}
+
+# Games-Howell p-values are already adjusted for all pairs (studentized range);
+# statsExpressions then applies p.adjust.method to them a second time. Say so
+# in the pairwise note, so a reader is not told "Holm" alone.
+.note_double_adjustment <- function(plot) {
+  one <- function(p) {
+    if (!inherits(p, "ggplot")) return(p)
+    sc <- p$scales$get_scales("y")
+    mpc <- tryCatch(ggstatsplot::extract_stats(p)$pairwise_comparisons_data, error = function(e) NULL)
+    if (is.null(sc) || is.null(sc$secondary.axis) || !inherits(sc$secondary.axis, "AxisSecondary") ||
+      is.null(mpc) || !nrow(mpc) || !"p.adjust.method" %in% names(mpc)) return(p)
+    adj <- unique(as.character(mpc$p.adjust.method))[1]
+    if (!identical(unique(as.character(mpc$test))[1], "Games-Howell") || identical(adj, "None")) return(p)
+    nm <- sc$secondary.axis$name
+    if (!is.expression(nm)) return(p)
+    txt <- paste(deparse(nm[[1]], width.cutoff = 500L), collapse = "")
+    txt <- sub("bold(\"Games-Howell\")",
+      paste0("bold(\"Games-Howell\") * \" (already family-wise), then \" * bold(\"", adj, "\")"),
+      txt, fixed = TRUE)
+    new <- sc$clone()
+    new$secondary.axis$name <- parse(text = txt)
+    suppressMessages(p + new)
+  }
+  if (inherits(plot, "patchwork")) plot$patches$plots <- lapply(plot$patches$plots, one)
+  one(plot)
+}

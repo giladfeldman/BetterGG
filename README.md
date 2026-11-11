@@ -50,6 +50,16 @@ one ggstatsplot reports for the same call. With two within-subject conditions
 the first is mirrored so each subject's line joins the two inner rains.
 Tune the parts with `cloud.args`, `box.args`, `rain.args`.
 
+For a rating scale, give the scale as `y.limits = c(1, 7)` (the axis covers
+it and the brackets sit above it; do not add `scale_y_continuous(limits = )`,
+which removes the brackets). With many groups, `pairwise.display = "letters"`
+shows every Holm-adjusted comparison as letters above the groups (groups
+sharing a letter do not differ) instead of a stack of brackets:
+
+```r
+ggbetweenrain(df, condition, rating, y.limits = c(1, 7), pairwise.display = "letters")
+```
+
 ## Publication style
 
 Every BetterGG plot also gets, by default:
@@ -155,7 +165,7 @@ random seeds.
 The test suite checks exact-value APA formatting, statistical identity under
 matching seeds, argument forwarding, raincloud geometry, palettes, fonts, and
 exports. Run `Rscript tools/check.R` followed by `R CMD build .` and
-`R CMD check --no-manual BetterGG_0.2.3.tar.gz` in native R. In WebR the
+`R CMD check --no-manual BetterGG_0.2.4.tar.gz` in native R. In WebR the
 recipes and the plots work (they are used by the jmv2gg web app), except
 ggstatsplot's parametric and nonparametric pairwise tests: their PMCMRplus
 dependency needs Rmpfr, which WebR does not have.
@@ -184,6 +194,6 @@ Versions released before 2026-11-06 were licensed under MIT and remain available
 
 **How to cite.** If you use this software in research, please cite it. GitHub's *Cite this repository* button (from [CITATION.cff](CITATION.cff)) gives APA and BibTeX. In APA style:
 
-> Feldman, G. (2026). *BetterGG: APA-Style Additions to 'ggstatsplot* (Version 0.2.3) [Computer software]. https://github.com/giladfeldman/BetterGG
+> Feldman, G. (2026). *BetterGG: APA-Style Additions to 'ggstatsplot* (Version 0.2.4) [Computer software]. https://github.com/giladfeldman/BetterGG
 
 <!-- license-citation:end -->

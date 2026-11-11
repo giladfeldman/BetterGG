@@ -21,6 +21,7 @@ recipe_withinrain(
   ylab = y,
   title = NULL,
   orientation = c("vertical", "horizontal"),
+  y.limits = NULL,
   setup = TRUE
 )
 }
@@ -57,6 +58,10 @@ groups, the significant pairwise comparisons (default \code{FALSE}).}
 \item{xlab, ylab, title}{Axis titles and plot title.}
 
 \item{orientation}{\code{"vertical"} or \code{"horizontal"}.}
+
+\item{y.limits}{Optional response scale, e.g. \code{c(1, 7)}: the y axis covers
+it (ticks at every whole number of a short rating scale) and the brackets
+and labels are placed outside it.}
 
 \item{setup}{Include \code{\link[=recipe_setup]{recipe_setup()}} code so the result runs on its own.}
 }

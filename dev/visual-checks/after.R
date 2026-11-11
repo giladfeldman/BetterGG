@@ -1,0 +1,31 @@
+# Renders the fixed behaviour (this branch) for the same cases as before.R.
+pkgload::load_all(".", quiet = TRUE)
+source("dev/visual-checks/sim-data.R")
+d <- sim_rain_data()
+out <- "dev/visual-checks/after"
+dir.create(out, showWarnings = FALSE, recursive = TRUE)
+save1 <- function(p, f, w = 9, h = 6) { ragg::agg_png(file.path(out, f), width = w, height = h, units = "in", res = 110); on.exit(grDevices::dev.off()); print(p) }
+only <- Sys.getenv("ONLY", "")
+run <- function(f, expr) if (only == "" || grepl(only, f)) save1(suppressWarnings(eval.parent(substitute(expr))), f)
+for (v in c("likert9", "mean4", "cont")) {
+  set.seed(1)
+  run(paste0("between-", v, "-all.png"), ggbetweenrain(d, group, !!rlang::sym(v), pairwise.display = "all", p.adjust.method = "holm"))
+}
+set.seed(1)
+run("between-likert9-ylim.png", ggbetweenrain(d, group, likert9, pairwise.display = "significant", y.limits = c(1, 9)))
+set.seed(1)
+run("between-mean4-horizontal.png", ggbetweenrain(d, group, mean4, orientation = "horizontal", pairwise.display = "all"))
+set.seed(1)
+run("between-mean4-letters.png", ggbetweenrain(d, group, mean4, pairwise.display = "letters", y.limits = c(1, 7)))
+set.seed(1)
+run("between-likert9-letters.png", ggbetweenrain(d, group, likert9, pairwise.display = "letters", y.limits = c(1, 9)))
+dl <- data.frame(id = rep(1:200, 3), cond = factor(rep(c("A", "B", "C"), each = 200)), y = d$likert9[1:600])
+set.seed(1)
+run("within-likert9-all.png", ggwithinrain(dl, cond, y, subject.id = id, pairwise.display = "all", y.limits = c(1, 9)))
+run("within-likert9-2cond.png", ggwithinrain(droplevels(dl[dl$cond != "C", ]), cond, y, subject.id = id))
+d$panel <- rep(c("P1", "P2"), 500)
+set.seed(1)
+run("grouped-between-mean4.png", grouped_ggbetweenrain(d, group, mean4, grouping.var = panel, pairwise.display = "letters"))
+set.seed(1)
+run("ggbetweenstats-wrapper-all.png", ggbetweenstats(d, group, mean4, pairwise.display = "all"))
+run("mtcars-default.png", ggbetweenrain(mtcars, cyl, mpg))

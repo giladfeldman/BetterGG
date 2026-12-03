@@ -191,8 +191,9 @@ recipe_betweenrain <- function(data, x, y, name = "plot", type = "parametric", s
     "# A Bayesian test has no p-value; its label is shown as statsExpressions writes it.",
     "{name}_subtitle <- figure_apa_p({name}_test$expression[[1]], {name}_test[[\"p.value\"]][[1]], {name}_test)",
     if (bayes_caption) paste(
-      "{name}_caption <- {name}_test_fun({td}, x = {X}, y = {Y}{subj}, paired = {paired},",
-      "  type = \"bayes\", conf.level = {conf})$expression[[1]]", sep = "\n")
+      "{name}_bayes <- {name}_test_fun({td}, x = {X}, y = {Y}{subj}, paired = {paired},",
+      "  type = \"bayes\", conf.level = {conf})",
+      "{name}_caption <- figure_apa_p({name}_bayes$expression[[1]], NULL, {name}_bayes)", sep = "\n")
     else "{name}_caption <- NULL",
     "# Pairwise comparisons (three or more groups): brackets for p < .05.",
     "{name}_shown <- NULL",

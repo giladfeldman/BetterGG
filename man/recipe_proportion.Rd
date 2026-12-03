@@ -28,7 +28,8 @@ recipe_proportion(
 \item{name}{Prefix for the objects the code creates (\verb{<name>_data},
 \verb{<name>_plot}, ...).}
 
-\item{weights}{Optional name of a column of frequency weights.}
+\item{weights}{Optional name of a column of frequency weights. The code
+stops if a weight is negative, or if a group's weights sum to 0.}
 
 \item{conf.level}{Confidence level of intervals and effect sizes.}
 

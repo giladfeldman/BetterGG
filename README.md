@@ -172,14 +172,8 @@ dependency needs Rmpfr, which WebR does not have.
 
 ## Known limitations
 
-- Use full argument names such as `palette =` and `ggtheme =` in grouped
-  wrappers. Abbreviated names forwarded through `...` can be replaced by the
-  defaults.
 - Font rendering depends on installed fonts and the graphics device. Check
   journal-size exports after changing `family` or the default font option.
-- Very light greyscale rain dots may need manual contrast adjustment.
-- This release formats p-values. It does not remove leading zeroes from every
-  other bounded statistic.
 
 <!-- license-citation:start -->
 ## License and citation

@@ -36,7 +36,8 @@ recipe_barstats(
 \verb{<name>_plot}, ...).}
 
 \item{counts}{Optional name of a column of frequency counts (one row per
-cell instead of one row per case).}
+cell instead of one row per case); the code stops unless every count is a
+whole number, not negative.}
 
 \item{stats}{Show the test result as the subtitle and, for three or more
 groups, the significant pairwise comparisons (default \code{FALSE}).}
@@ -54,7 +55,8 @@ groups, the significant pairwise comparisons (default \code{FALSE}).}
 \item{legend.title}{Legend title.}
 
 \item{weights}{Optional name of a column of case weights: counts and
-percentages are weighted (no statistics; BetterGG itself has no weights).}
+percentages are weighted (no statistics; BetterGG itself has no weights).
+The code stops if a weight is negative or all are 0.}
 
 \item{facet}{Optional name of a column splitting the bars into panels.}
 

@@ -26,7 +26,15 @@ In the subtitle and caption it also writes any other number that
 from the exact value when it is stored with the plot; and it marks a
 confidence interval that ends at exactly 1 (the one-sided intervals of
 omega/eta/epsilon squared and Cramer's V that 'effectsize' computes by
-default) as one-sided: \verb{CI95\%, one-sided [0.04, 1.00]}.
+default) as one-sided: \verb{CI95\%, one-sided [.04, 1.00]}. Only those effect
+sizes count: a correlation of 1 keeps its two-sided interval \verb{[1.00, 1.00]}.
+
+Effect sizes that cannot exceed 1 lose the zero before the decimal point,
+in the estimate and its confidence interval (APA 7th ed., 6.36):
+correlations (r, rho, rank-biserial r), R-squared, eta/omega/epsilon
+squared, Cramer's V, phi, Pearson's C and Kendall's W (\code{r = -.87},
+\verb{[.53, 1.00]}). Cohen's d, Hedges' g, xi, t, F, BF and n keep it.
+\code{\link[=ggcorrmat]{ggcorrmat()}} cells are written the same way (\code{-.87}, \code{.10}).
 
 Each new value is computed from the exact p-value that 'ggstatsplot' stored
 with the plot. Before replacing, the function checks that this exact value

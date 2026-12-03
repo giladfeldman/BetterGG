@@ -149,7 +149,7 @@
     plot <- .apply_palette(plot, palette)
   }
   if (".bgg_styled" %in% given && !identical(bgg_font(), "")) plot <- .set_family(plot, bgg_font())
-  if (isTRUE(getOption("BetterGG.apa", TRUE))) plot <- apa_p(plot)
+  if (isTRUE(getOption("BetterGG.apa", TRUE))) plot <- .corr_cells_apa(apa_p(plot))
   plot <- .note_double_adjustment(plot)
   .side_counts_unlabelled(.crosses_under(plot))
 }
@@ -161,6 +161,35 @@
     if (!inherits(p, c("ggside", "ggside::ggside")) || !requireNamespace("ggside", quietly = TRUE)) return(p)
     suppressMessages(p + ggside::scale_xsidey_continuous(breaks = NULL) +
       ggside::scale_ysidex_continuous(breaks = NULL))
+  }
+  if (inherits(plot, "patchwork")) plot$patches$plots <- lapply(plot$patches$plots, one)
+  one(plot)
+}
+
+# ggcorrmat() writes each coefficient as a rounded number (-0.87, 0.1): APA
+# style drops the zero before the point of a correlation and keeps the
+# decimals (-.87, .10).
+.corr_cells_apa <- function(plot) {
+  one <- function(p) {
+    if (!inherits(p, "ggplot")) return(p)
+    geom <- vapply(p$layers, function(l) class(l$geom)[1], "")
+    text <- which(geom == "GeomText")
+    if (!"GeomTile" %in% geom || length(text) != 1L) return(p)
+    value <- p$layers[[text]]$aes_params$label
+    if (!is.numeric(value)) return(p)
+    # the decimals ggcorrmat() rounded to (its `digits`, kept with the plot)
+    digits <- p$plot_env$digits
+    if (!is.numeric(digits) || length(digits) != 1L || is.na(digits)) {
+      shown <- format(value[!is.na(value)], scientific = FALSE, trim = TRUE, drop0trailing = TRUE)
+      digits <- max(2L, nchar(sub("^[^.]*[.]?", "", shown)))
+    }
+    old <- p$layers[[text]] # a variable: ggproto() resolves its parent lazily
+    l <- ggplot2::ggproto(NULL, old)
+    text_value <- formatC(value, format = "f", digits = digits)
+    text_value <- sub("^-(0[.]0*)$", "\\1", text_value) # a value rounding to 0 has no sign
+    l$aes_params$label <- ifelse(is.na(value), "", sub("^(-?)0[.]", "\\1.", text_value))
+    p$layers[[text]] <- l
+    p
   }
   if (inherits(plot, "patchwork")) plot$patches$plots <- lapply(plot$patches$plots, one)
   one(plot)

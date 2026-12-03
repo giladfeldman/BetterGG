@@ -105,7 +105,7 @@
   breaks <- .rain_layout_env$figure_axis_breaks(values, y.limits)
   range_y <- range(c(breaks, y.limits %||% range(values, na.rm = TRUE)))
 
-  mpc <- tryCatch(ggstatsplot::extract_stats(plot)$pairwise_comparisons_data, error = function(e) NULL)
+  mpc <- .pairwise_of(plot)
   letter_layer <- NULL
   rows <- 0L
   if (isTRUE(letters)) {
@@ -173,6 +173,14 @@
   # The axis covers the data (or y.limits) only, not the bracket and label rows.
   plot <- .cap_y_axis(plot, breaks)
   plot
+}
+
+# The pairwise table of one panel. The top panel of a grouped plot is the
+# patchwork object itself, where extract_stats() maps over the other panels and
+# finds nothing for it; read that panel's own statistics instead.
+.pairwise_of <- function(plot) {
+  if (inherits(plot, "patchwork")) return(.stats_of_single(plot)$pairwise_comparisons_data)
+  tryCatch(ggstatsplot::extract_stats(plot)$pairwise_comparisons_data, error = function(e) NULL)
 }
 
 # The same for every panel of a grouped (patchwork) plot.
@@ -284,7 +292,7 @@ pairwise_letters <- function(groups, group1, group2, p.value, alpha = 0.05) {
   one <- function(p) {
     if (!inherits(p, "ggplot")) return(p)
     sc <- p$scales$get_scales("y")
-    mpc <- tryCatch(ggstatsplot::extract_stats(p)$pairwise_comparisons_data, error = function(e) NULL)
+    mpc <- .pairwise_of(p)
     if (is.null(sc) || is.null(sc$secondary.axis) || !inherits(sc$secondary.axis, "AxisSecondary") ||
       is.null(mpc) || !nrow(mpc) || !"p.adjust.method" %in% names(mpc)) return(p)
     adj <- unique(as.character(mpc$p.adjust.method))[1]

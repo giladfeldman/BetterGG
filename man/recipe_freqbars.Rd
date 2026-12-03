@@ -27,9 +27,11 @@ recipe_freqbars(
 \item{name}{Prefix for the objects the code creates (\verb{<name>_data},
 \verb{<name>_plot}, ...).}
 
-\item{counts}{Optional name of a column of frequency counts.}
+\item{counts}{Optional name of a column of frequency counts (an error if
+one is negative).}
 
-\item{weights}{Optional name of a column of case weights.}
+\item{weights}{Optional name of a column of case weights (an error if one
+is negative or all are 0).}
 
 \item{orientation}{\code{"auto"}, \code{"vertical"} or \code{"horizontal"}.}
 

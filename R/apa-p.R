@@ -38,7 +38,15 @@ apa_p_value <- function(p, digits = 3L) {
 #' from the exact value when it is stored with the plot; and it marks a
 #' confidence interval that ends at exactly 1 (the one-sided intervals of
 #' omega/eta/epsilon squared and Cramer's V that 'effectsize' computes by
-#' default) as one-sided: `CI95%, one-sided [0.04, 1.00]`.
+#' default) as one-sided: `CI95%, one-sided [.04, 1.00]`. Only those effect
+#' sizes count: a correlation of 1 keeps its two-sided interval `[1.00, 1.00]`.
+#'
+#' Effect sizes that cannot exceed 1 lose the zero before the decimal point,
+#' in the estimate and its confidence interval (APA 7th ed., 6.36):
+#' correlations (r, rho, rank-biserial r), R-squared, eta/omega/epsilon
+#' squared, Cramer's V, phi, Pearson's C and Kendall's W (`r = -.87`,
+#' `[.53, 1.00]`). Cohen's d, Hedges' g, xi, t, F, BF and n keep it.
+#' [ggcorrmat()] cells are written the same way (`-.87`, `.10`).
 #'
 #' Each new value is computed from the exact p-value that 'ggstatsplot' stored
 #' with the plot. Before replacing, the function checks that this exact value
@@ -65,7 +73,9 @@ apa_p <- function(plot, digits = 3L) {
       raw <- if (!is.null(src) && "p.value" %in% names(src)) src$p.value[1] else NA_real_
       plot$labels[[slot]] <- .rewrite(lab, raw, digits, where = slot)
     }
-    if (!is.null(plot$labels[[slot]])) plot$labels[[slot]] <- .fixed_numbers(plot$labels[[slot]], src)
+    if (!is.null(plot$labels[[slot]])) {
+      plot$labels[[slot]] <- .bounded_no_zero(.fixed_numbers(plot$labels[[slot]], src), src)
+    }
   }
 
   # 2. layers: pairwise brackets and per-row labels
@@ -227,13 +237,18 @@ apa_p <- function(plot, digits = 3L) {
     cols <- cols[vapply(src[cols], is.numeric, logical(1))]
     vals <- vapply(cols, function(cl) src[[cl]][1], numeric(1))
   }
-  one_sided <- is.data.frame(src) && "conf.high" %in% names(src) && isTRUE(src$conf.high[1] == 1)
+  one_sided <- .one_sided_ci(src)
   walk <- function(e) {
     if (is.character(e) && length(e) == 1L && grepl("^-?[0-9.]+e[-+]?[0-9]+$", e, ignore.case = TRUE)) {
       hit <- vals[!is.na(vals) & vapply(vals, function(v) .consistent(v, e), logical(1))]
-      return(.fixed_decimals(if (length(hit)) hit[[1]] else as.numeric(e)))
+      out <- unique(vapply(hit, .fixed_decimals, ""))
+      # two stored values both fit the shown digits but print differently:
+      # the shown value itself, rather than a guess between them
+      return(if (length(out) == 1L) out else .fixed_decimals(as.numeric(e)))
     }
     if (!is.call(e)) return(e)
+    # p-values are apa_p()'s alone (left unchanged there when they cannot be verified)
+    if (identical(e[[1]], as.name("==")) && length(e) == 3L && .is_p_symbol(e[[2]])) return(e)
     if (one_sided && identical(e[[1]], as.name("[")) && length(e) == 3L &&
       identical(e[[2]], as.name("CI")) && is.character(e[[3]]) && !grepl("one-sided", e[[3]], fixed = TRUE)) {
       e[[3]] <- paste0(e[[3]], ", one-sided")
@@ -245,8 +260,68 @@ apa_p <- function(plot, digits = 3L) {
   walk(lab)
 }
 
+# A confidence interval ending at exactly 1 is one-sided only for the effect
+# sizes that 'effectsize' estimates one-sided by default (bounded below by 0:
+# variance explained and association strength); a correlation of 1 has a
+# two-sided interval [1, 1].
+.one_sided_pattern <- "eta2|omega2|epsilon2|cohen's f|cramer's v|phi|tschuprow|cohen's w|fei|pearson's c|kendall's w"
+
+.one_sided_ci <- function(src) {
+  is.data.frame(src) && nrow(src) > 0L && all(c("conf.high", "effectsize") %in% names(src)) &&
+    isTRUE(src$conf.high[1] == 1) &&
+    grepl(.one_sided_pattern, tolower(as.character(src$effectsize[1])))
+}
+
 .fixed_decimals <- function(v) {
   s <- formatC(v, format = "f", digits = 2)
   if (v != 0 && as.numeric(s) == 0) s <- formatC(v, format = "f", digits = 3)
+  # still 0.000: two significant digits (0.00023), never a value shown as zero
+  if (v != 0 && as.numeric(s) == 0) s <- formatC(v, format = "fg", digits = 2)
   s
+}
+
+# APA (7th ed., 6.36): no zero before the decimal point of a statistic that
+# cannot exceed 1. The estimate and confidence bounds of these effect sizes
+# lose it (0.46 -> .46, -0.87 -> -.87); d, g, xi, Cohen's f and w, t, F, BF
+# and n keep it.
+.bounded_pattern <- paste0("correlation|biserial|tau|r-squared|r2|eta2|omega2|epsilon2|",
+  "cramer'?s[ _]v|phi|tschuprow|fei|pearson's c|kendall's w|cohen's g")
+
+.bounded_effect <- function(src) {
+  is.data.frame(src) && nrow(src) > 0L && "effectsize" %in% names(src) &&
+    grepl(.bounded_pattern, tolower(as.character(src$effectsize[1])))
+}
+
+.no_leading_zero <- function(x) {
+  if (is.character(x) && length(x) == 1L) sub("^(-?)0[.]", "\\1.", x) else x
+}
+
+.bounded_no_zero <- function(lab, src) {
+  if (is.expression(lab)) {
+    for (i in seq_along(lab)) lab[[i]] <- .bounded_no_zero(lab[[i]], src)
+    return(lab)
+  }
+  if (!.bounded_effect(src) || !is.call(lab) || !identical(lab[[1]], as.name("list"))) return(lab)
+  is_call <- function(e, f) is.call(e) && identical(e[[1]], as.name(f)) && length(e) == 3L
+  is_ci <- function(e) {
+    if (is_call(e, "^")) e <- e[[2]]
+    is_call(e, "[") && identical(e[[2]], as.name("CI"))
+  }
+  for (k in seq_along(lab)[-1]) {
+    e <- lab[[k]]
+    # the estimate: widehat(...) == "0.46"
+    if (is_call(e, "==") && any(all.names(e[[2]]) == "widehat")) {
+      e[[3]] <- .no_leading_zero(e[[3]])
+      lab[[k]] <- e
+    }
+    # the interval: CI["95%"] ~ "[" * "0.00", then "0.82" * "]"
+    if (is_call(e, "~") && is_ci(e[[2]]) && is_call(e[[3]], "*")) {
+      e[[3]][[3]] <- .no_leading_zero(e[[3]][[3]])
+      lab[[k]] <- e
+      if (k < length(lab) && is_call(lab[[k + 1L]], "*") && identical(lab[[k + 1L]][[3]], "]")) {
+        lab[[k + 1L]][[2]] <- .no_leading_zero(lab[[k + 1L]][[2]])
+      }
+    }
+  }
+  lab
 }

@@ -54,7 +54,8 @@ groups, the significant pairwise comparisons (default \code{FALSE}).}
 'ggstatsplot' rule (range / sqrt(n)).}
 
 \item{weights}{Optional name of a column of case weights (counts and the
-centre are then weighted; BetterGG itself has no weights).}
+centre are then weighted; BetterGG itself has no weights). The code stops
+if a weight is negative or all are 0.}
 
 \item{facet}{Optional name of a column splitting the histogram into
 panels, each with its own centre line.}

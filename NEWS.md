@@ -19,6 +19,9 @@ Raincloud consistency (`ggbetweenrain()`, `ggwithinrain()`, their `grouped_*` ve
 - The y axis covers the data (whole numbers for a short rating scale), not the rows of brackets.
   New `y.limits = c(1, 7)` gives the response scale: the axis covers it and the brackets sit above
   it. (`+ scale_y_continuous(limits = c(1, 7))` removed every bracket above 7.)
+  A named `y = ` (the 'ggstatsplot' argument) is not taken for an abbreviation of `y.limits`: the
+  check for abbreviated BetterGG arguments skips every argument name of the wrapped 'ggstatsplot'
+  function (raincloud, bar and pie figures).
 - The labels of the group centres ("mean = x.xx", ggstatsplot's own text) sit in one row under the
   data, centred on each group, instead of being pushed by ggrepel onto the box, the cloud or each
   other; in narrow panels every second label goes one row lower; left of the data when horizontal.
@@ -35,7 +38,24 @@ Raincloud consistency (`ggbetweenrain()`, `ggwithinrain()`, their `grouped_*` ve
   `omega_p^2 = 4.71e-03`) is shown with fixed decimals from its exact value (`0.005`; three
   decimals when two would show 0.00), and a confidence interval that ends at exactly 1 (the
   one-sided intervals of omega/eta squared and Cramer's V) is labelled `CI95%, one-sided`. The
-  recipes' `figure_apa_p()` does the same.
+  recipes' `figure_apa_p()` does the same. Only the effect sizes that 'effectsize' estimates
+  one-sided count: a correlation of 1 keeps its two-sided `[1.00, 1.00]`.
+- APA leading zeros: effect sizes that cannot exceed 1 (correlations, R-squared, eta/omega/epsilon
+  squared, Cramer's V, phi, Pearson's C, Kendall's W) are written without the zero before the
+  decimal point, in the estimate and its confidence interval (`r = -.87, CI [-.93, -.74]`), as
+  p-values already were; `ggcorrmat()` cells too (`-.87`, `.10`). Cohen's d, Hedges' g, xi, t, F,
+  BF and n keep it. The recipes write the same text, and their Bayes captions now go through
+  `figure_apa_p()` as the plots' captions do. `options(BetterGG.apa = FALSE)` switches it off.
+- Grouped `ggbetweenstats()`/`ggwithinstats()`: the last panel now gets its letters
+  (`pairwise.display = "letters"`) and the Games-Howell note too (before, only the other panels).
+- The fixed-decimal rewrite leaves p-values to `apa_p()` (one it could not verify stays as shown),
+  and when two stored results both fit a number shown in scientific notation but print
+  differently, it writes the shown value instead of picking one.
+- Weighted figures: `ggfreqbars()`/`recipe_freqbars()`, `recipe_barstats()`, `recipe_piestats()`
+  and `recipe_histostats()` stop with an error for a negative weight or count (before, it was
+  added in silently), as `recipe_proportion()` does; a count column that expands rows must hold
+  whole numbers (2.7 used to become 2). The help pages of `ggproportion()`/`recipe_proportion()`
+  name their weight errors.
 
 # BetterGG 0.2.3
 

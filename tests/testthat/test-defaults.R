@@ -293,6 +293,42 @@ test_that("recipe_proportion refuses negative weights and a group with no weight
   expect_error(ggproportion(empty, passed, group, weights = w), "no weighted cases")
 })
 
+test_that("weighted and counted bar, pie, frequency and histogram figures refuse negative weights and counts", {
+  cases <- data.frame(a = c("x", "y", "x", "z"), b = c("p", "p", "q", "q"), w = c(1, 2, 0, 1), n = c(3, 1, 2, 4))
+  neg <- transform(cases, w = c(1, -2, 0, 1), n = c(3, -1, 2, 4))
+  # controls: valid weights (a 0 included) and whole counts draw
+  expect_s3_class(ggfreqbars(cases, a, weights = w), "ggplot")
+  expect_s3_class(ggfreqbars(cases, a, counts = n), "ggplot")
+  expect_no_error(run_recipe(recipe_barstats("d", "a", "b", name = "r", weights = "w"), d = cases))
+  expect_no_error(run_recipe(recipe_barstats("d", "a", "b", name = "r", counts = "n"), d = cases))
+  expect_no_error(run_recipe(recipe_piestats("d", "a", name = "r", weights = "w"), d = cases))
+  expect_no_error(run_recipe(recipe_histostats("d", "n", name = "r", weights = "w", binwidth = 1), d = cases))
+  # each member of the class
+  expect_error(ggfreqbars(neg, a, weights = w), "weights must not be negative")
+  expect_error(ggfreqbars(neg, a, counts = n), "counts must not be negative")
+  expect_error(ggfreqbars(neg, a, counts = n, weights = w), "weights must not be negative")
+  # a negative count times a negative weight must not cancel out
+  both <- transform(cases, w = c(-1, 1, 1, 1), n = c(-2, 1, 1, 1))
+  expect_error(ggfreqbars(both, a, counts = n, weights = w), "must not be negative")
+  # all weights 0: no cases to count, in every weighted recipe
+  zero <- transform(cases, w = 0)
+  expect_error(run_recipe(recipe_barstats("d", "a", "b", name = "r", weights = "w"), d = zero), "no weighted cases")
+  expect_error(run_recipe(recipe_piestats("d", "a", name = "r", weights = "w"), d = zero), "no weighted cases")
+  expect_error(run_recipe(recipe_histostats("d", "n", name = "r", weights = "w", binwidth = 1), d = zero), "no weighted cases")
+  expect_error(ggfreqbars(transform(cases, w = 0), a, weights = w), "no weighted cases")
+  expect_error(run_recipe(recipe_freqbars("d", "a", name = "r", weights = "w"), d = neg), "negative")
+  expect_error(run_recipe(recipe_barstats("d", "a", "b", name = "r", weights = "w"), d = neg), "weights must not be negative")
+  expect_error(run_recipe(recipe_piestats("d", "a", name = "r", weights = "w"), d = neg), "weights must not be negative")
+  expect_error(run_recipe(recipe_histostats("d", "n", name = "r", weights = "w", binwidth = 1), d = transform(cases, w = c(1, -2, 0, 1))),
+    "weights must not be negative")
+  expect_error(run_recipe(recipe_histostats("d", "n", name = "r", weights = "w", binwidth = 1, facet = "b"), d = transform(cases, w = c(1, -2, 0, 1))),
+    "weights must not be negative")
+  # counts expand rows: a negative or fractional count would be dropped or truncated by rep()
+  expect_error(run_recipe(recipe_barstats("d", "a", "b", name = "r", counts = "n"), d = neg), "whole numbers, not negative")
+  expect_error(run_recipe(recipe_piestats("d", "a", name = "r", counts = "n"), d = transform(cases, n = c(3, 1.5, 2, 4))),
+    "whole numbers, not negative")
+})
+
 test_that("ggfreqbars draws a variable named like its summary columns (label, counts, perc)", {
   for (clash in c("label", "counts", "perc")) {
     d <- stats::setNames(data.frame(factor(rep(c("a", "b", "c"), c(2, 3, 5)))), clash)

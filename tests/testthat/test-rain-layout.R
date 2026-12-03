@@ -250,7 +250,7 @@ test_that("subtitle numbers: fixed decimals, one-sided interval named (no 4.71e-
   p <- suppressWarnings(ggbetweenrain(d, g, y))
   sub <- paste(deparse(p$labels$subtitle), collapse = "")
   expect_no_match(sub, "[0-9]e-")
-  expect_match(sub, "\"0.005\"", fixed = TRUE) # 0.00471 from the exact estimate
+  expect_match(sub, "\".005\"", fixed = TRUE) # 0.00471 from the exact estimate; bounded: no leading zero
   expect_match(sub, "95%, one-sided", fixed = TRUE)
   # the recipe writes the same subtitle
   e <- run_recipe(recipe_betweenrain("d", "g", "y", stats = TRUE), d = d)
@@ -260,7 +260,8 @@ test_that("subtitle numbers: fixed decimals, one-sided interval named (no 4.71e-
   expect_no_match(paste(deparse(two$labels$subtitle), collapse = ""), "one-sided")
   # unit: exact value preferred over the shown text
   lab <- quote(list(widehat(omega["p"]^2) == "1.14e-03", CI["95%"] ~ "[" * "0.00", "1.00" * "]"))
-  out <- BetterGG:::.fixed_numbers(lab, data.frame(estimate = 0.0011449, conf.low = 0, conf.high = 1))
+  out <- BetterGG:::.fixed_numbers(lab, data.frame(estimate = 0.0011449, conf.low = 0, conf.high = 1,
+    effectsize = "Omega2 (partial)"))
   expect_identical(out, quote(list(widehat(omega["p"]^2) == "0.001", CI["95%, one-sided"] ~ "[" * "0.00", "1.00" * "]")))
 })
 
@@ -278,4 +279,16 @@ test_that("raincloud recipes place everything as the functions do (5 groups, sta
   real <- suppressWarnings(ggwithinrain(w, cond, y, subject.id = id, bf.message = FALSE))
   expect_recipe_matches(real, recipe_plot(recipe_withinrain("w", "cond", "y", "id", name = "r", stats = TRUE), w = w))
   expect_error(recipe_betweenrain("d", "g", "y", y.limits = c(7, 1)), "two increasing")
+})
+
+test_that("a named y = beside y.limits is the ggstatsplot argument, not an abbreviation", {
+  expect_s3_class(suppressWarnings(ggbetweenrain(data = mtcars, x = cyl, y = mpg, results.subtitle = FALSE)), "ggplot")
+  long <- data.frame(id = rep(1:10, 2), t = factor(rep(c("a", "b"), each = 10)), v = c(1:10, 3:12))
+  expect_s3_class(suppressWarnings(ggwithinrain(data = long, x = t, y = v, results.subtitle = FALSE)), "ggplot")
+  expect_s3_class(suppressWarnings(grouped_ggbetweenrain(data = mtcars, x = cyl, y = mpg, grouping.var = am,
+    results.subtitle = FALSE)), "gg")
+  expect_s3_class(suppressWarnings(ggbarstats(data = mtcars, x = am, y = cyl, results.subtitle = FALSE)), "ggplot")
+  # a real abbreviation of BetterGG's own argument is still refused
+  expect_error(ggbetweenrain(data = mtcars, x = cyl, y = mpg, y.lim = c(0, 40)), "abbreviation of 'y.limits'")
+  expect_error(ggbarstats(data = mtcars, x = am, y = cyl, wrap = 20), "abbreviation of 'wrap_width'")
 })

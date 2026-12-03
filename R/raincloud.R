@@ -66,7 +66,7 @@
 #' @export
 ggbetweenrain <- function(..., cloud.args = list(), box.args = list(),
                           rain.args = list(), orientation = c("vertical", "horizontal"), y.limits = NULL) {
-  .check_own_args(names(rlang::enquos(...)), .rain_own_args)
+  .check_own_args(names(rlang::enquos(...)), .rain_own_args, "ggbetweenstats")
   res <- .call_ggstatsplot("ggbetweenstats", sys.call(), parent.frame(), drop = .rain_own_args)
   plot <- .to_raincloud(res$plot, paired = FALSE, cloud.args, box.args, rain.args, match.arg(orientation),
     y.limits = y.limits, letters = res$letters, alpha = res$alpha)
@@ -77,7 +77,7 @@ ggbetweenrain <- function(..., cloud.args = list(), box.args = list(),
 #' @export
 ggwithinrain <- function(..., cloud.args = list(), box.args = list(),
                          rain.args = list(), orientation = c("vertical", "horizontal"), y.limits = NULL) {
-  .check_own_args(names(rlang::enquos(...)), .rain_own_args)
+  .check_own_args(names(rlang::enquos(...)), .rain_own_args, "ggwithinstats")
   res <- .call_ggstatsplot("ggwithinstats", sys.call(), parent.frame(), drop = .rain_own_args)
   plot <- .to_raincloud(res$plot, paired = TRUE, cloud.args, box.args, rain.args, match.arg(orientation),
     y.limits = y.limits, letters = res$letters, alpha = res$alpha)
@@ -120,7 +120,7 @@ grouped_ggwithinrain <- function(data, ..., grouping.var, plotgrid.args = list()
   levels <- unique(dplyr::pull(data, !!gv))
   levels <- if (is.factor(levels)) levels(droplevels(levels)) else sort(levels)
   drop <- c("grouping.var", "plotgrid.args", "annotation.args", .rain_own_args)
-  .check_own_args(names(call), drop)
+  .check_own_args(names(call), drop, upstream)
   given <- NULL
   # panels side by side are narrower: as many columns as combine_plots() draws
   ncol <- plotgrid.args$ncol %||% if (!is.null(plotgrid.args$nrow)) ceiling(length(levels) / plotgrid.args$nrow) else
@@ -163,9 +163,12 @@ grouped_ggwithinrain <- function(data, ..., grouping.var, plotgrid.args = list()
 .rain_own_args <- c("cloud.args", "box.args", "rain.args", "orientation", "y.limits")
 
 # BetterGG's own arguments come after `...`, where R does not match partial
-# names; an abbreviation would otherwise be silently ignored.
-.check_own_args <- function(supplied, own) {
-  supplied <- setdiff(supplied, c("", own))
+# names; an abbreviation would otherwise be silently ignored. A name that is an
+# argument of the wrapped 'ggstatsplot' function (`y` beside `y.limits`) is
+# that argument, not an abbreviation.
+.check_own_args <- function(supplied, own, upstream = NULL) {
+  upstream_args <- if (is.null(upstream)) character() else names(formals(getExportedValue("ggstatsplot", upstream)))
+  supplied <- setdiff(supplied, c("", own, upstream_args))
   for (nm in supplied) {
     hit <- own[startsWith(own, nm)]
     if (length(hit)) {

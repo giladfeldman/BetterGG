@@ -20,7 +20,8 @@
 #' @param x The 0/1 column (bare or quoted); FALSE/TRUE is read as 0/1. Any
 #'   other value is an error.
 #' @param group Optional grouping column (bare or quoted): one bar per level.
-#' @param weights Optional column of frequency weights.
+#' @param weights Optional column of frequency weights. An error if a weight
+#'   is negative, or if a group's weights sum to 0 (no weighted cases).
 #' @param conf.level Confidence level of the intervals.
 #' @param xlab,ylab,title Axis titles and plot title; `ylab` defaults to
 #'   `paste0("% with ", x, " = 1")`.
@@ -48,7 +49,8 @@ ggproportion <- function(data, x, group = NULL, weights = NULL, conf.level = 0.9
 #' @inheritParams ggproportion
 #' @param x Name of the 0/1 column.
 #' @param group Optional name of a grouping column.
-#' @param weights Optional name of a column of frequency weights.
+#' @param weights Optional name of a column of frequency weights. The code
+#'   stops if a weight is negative, or if a group's weights sum to 0.
 #' @param xlab,ylab,title Axis titles and plot title; `ylab` defaults to
 #'   `paste0("% with ", x, " = 1")`.
 #' @return R code as one character string.

@@ -24,7 +24,8 @@ other value is an error.}
 
 \item{group}{Optional grouping column (bare or quoted): one bar per level.}
 
-\item{weights}{Optional column of frequency weights.}
+\item{weights}{Optional column of frequency weights. An error if a weight
+is negative, or if a group's weights sum to 0 (no weighted cases).}
 
 \item{conf.level}{Confidence level of the intervals.}
 

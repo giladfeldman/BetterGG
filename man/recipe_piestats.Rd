@@ -35,7 +35,8 @@ recipe_piestats(
 \verb{<name>_plot}, ...).}
 
 \item{counts}{Optional name of a column of frequency counts (one row per
-cell instead of one row per case).}
+cell instead of one row per case); the code stops unless every count is a
+whole number, not negative.}
 
 \item{stats}{Show the test result as the subtitle and, for three or more
 groups, the significant pairwise comparisons (default \code{FALSE}).}
@@ -55,7 +56,8 @@ groups, the significant pairwise comparisons (default \code{FALSE}).}
 \item{max_labels}{Draw percentage labels only up to this many categories
 (all categories stay in the legend).}
 
-\item{weights}{Optional name of a column of case weights (no statistics).}
+\item{weights}{Optional name of a column of case weights (no statistics);
+the code stops if a weight is negative or all are 0.}
 
 \item{setup}{Include \code{\link[=recipe_setup]{recipe_setup()}} code so the result runs on its own.}
 

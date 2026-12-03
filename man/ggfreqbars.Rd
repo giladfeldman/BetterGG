@@ -23,10 +23,10 @@ ggfreqbars(
 \item{x}{The categorical column (bare or quoted).}
 
 \item{counts}{Optional column of frequency counts (one row per category
-instead of one row per case).}
+instead of one row per case). An error if a count is negative.}
 
 \item{weights}{Optional column of case weights: counts and percentages are
-weighted.}
+weighted. An error if a weight is negative or all weights are 0.}
 
 \item{orientation}{\code{"auto"}, \code{"vertical"} or \code{"horizontal"}.}
 

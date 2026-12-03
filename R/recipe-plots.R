@@ -12,7 +12,8 @@
 #' @param binwidth Optional bin width; by default the code uses the
 #'   'ggstatsplot' rule (range / sqrt(n)).
 #' @param weights Optional name of a column of case weights (counts and the
-#'   centre are then weighted; BetterGG itself has no weights).
+#'   centre are then weighted; BetterGG itself has no weights). The code stops
+#'   if a weight is negative or all are 0.
 #' @param xlab,title Axis title and plot title.
 #' @param facet Optional name of a column splitting the histogram into
 #'   panels, each with its own centre line.
@@ -47,6 +48,8 @@ recipe_histostats <- function(data, x, name = "plot", type = "parametric", stats
   prep <- do.call(.fill, c(list(paste(
     "# 1. Data: rows with a value of {xs}.",
     "{name}_data <- {data}[stats::complete.cases({data}[, {keep}, drop = FALSE]), {keep}, drop = FALSE]",
+    if (!is.null(weights)) "if (any({name}_data[[{ws}]] < 0)) stop(\"BetterGG: weights must not be negative.\")",
+    if (!is.null(weights)) "if (sum({name}_data[[{ws}]]) <= 0) stop(\"BetterGG: there are no weighted cases.\")",
     sep = "\n")), v))
   if (is.null(facet)) {
     prep <- .code(prep, do.call(.fill, c(list(paste(
@@ -85,8 +88,9 @@ recipe_histostats <- function(data, x, name = "plot", type = "parametric", stats
     "  alternative = {alt}, conf.level = {conf}, tr = {tr}, digits = 2L)",
     "{name}_subtitle <- figure_apa_p({name}_test$expression[[1]], {name}_test$p.value[[1]], {name}_test)",
     if (isTRUE(bf.message) && type == "parametric") paste(
-      "{name}_caption <- statsExpressions::one_sample_test({name}_data, x = {X}, test.value = {tv},",
-      "  type = \"bayes\", conf.level = {conf})$expression[[1]]", sep = "\n") else "{name}_caption <- NULL",
+      "{name}_bayes <- statsExpressions::one_sample_test({name}_data, x = {X}, test.value = {tv},",
+      "  type = \"bayes\", conf.level = {conf})",
+      "{name}_caption <- figure_apa_p({name}_bayes$expression[[1]], NULL, {name}_bayes)", sep = "\n") else "{name}_caption <- NULL",
     sep = "\n"), name = name, X = v$X, tv = .num(test.value), type = .lit(type), conf = .num(conf.level),
     tr = .num(tr), alt = .lit(match.arg(alternative, c("two.sided", "greater", "less")))) else NULL
   weight_aes <- if (is.null(weights)) "" else paste0(", weight = ", .sym(weights))
@@ -158,8 +162,9 @@ recipe_scatterstats <- function(data, x, y, name = "plot", type = "parametric", 
     "  conf.level = {conf}, tr = {tr}, digits = 2L)",
     "{name}_subtitle <- figure_apa_p({name}_test$expression[[1]], {name}_test$p.value[[1]], {name}_test)",
     if (isTRUE(bf.message) && type == "\"parametric\"") paste(
-      "{name}_caption <- statsExpressions::corr_test({name}_data, x = {X}, y = {Y}, type = \"bayes\",",
-      "  conf.level = {conf})$expression[[1]]", sep = "\n") else "{name}_caption <- NULL",
+      "{name}_bayes <- statsExpressions::corr_test({name}_data, x = {X}, y = {Y}, type = \"bayes\",",
+      "  conf.level = {conf})",
+      "{name}_caption <- figure_apa_p({name}_bayes$expression[[1]], NULL, {name}_bayes)", sep = "\n") else "{name}_caption <- NULL",
     sep = "\n")), v)) else NULL
   layers <- c(
     .fill("ggplot2::ggplot({name}_data, ggplot2::aes(x = {X}, y = {Y}))", name = name, X = v$X, Y = v$Y),
@@ -263,8 +268,9 @@ recipe_corrmat <- function(data, vars, name = "plot", type = "parametric", p.adj
     "  # crosses: not significant after correction (grey, under the numbers so they stay readable)",
     "  ggplot2::geom_point(data = {name}_crossed, ggplot2::aes(x = Var1, y = Var2), inherit.aes = FALSE,",
     "    shape = \"cross\", size = 14, colour = \"grey60\") +",
-    "  # the coefficient in each cell",
-    "  ggplot2::geom_text(ggplot2::aes(x = Var1, y = Var2), label = ifelse(is.na({name}_cells$value), \"\", {name}_cells$value),",
+    "  # the coefficient in each cell, APA style: two decimals, no zero before the point",
+    "  ggplot2::geom_text(ggplot2::aes(x = Var1, y = Var2), label = ifelse(is.na({name}_cells$value), \"\",",
+    "    sub(\"^(-?)0[.]\", \"\\\\1.\", sub(\"^-(0[.]0*)$\", \"\\\\1\", formatC({name}_cells$value, format = \"f\", digits = 2)))),",
     "    colour = \"black\",",
     "    size = 4, fontface = \"plain\", family = figure_font) +",
     "  ggplot2::scale_fill_gradient2(low = \"#EA4335\", mid = \"white\", high = \"#4285F4\", midpoint = 0,",
@@ -297,12 +303,14 @@ recipe_corrmat <- function(data, vars, name = "plot", type = "parametric", p.adj
 #' @param x Name of the categorical column shown by the stacks.
 #' @param y Name of the column whose levels are the bars.
 #' @param counts Optional name of a column of frequency counts (one row per
-#'   cell instead of one row per case).
+#'   cell instead of one row per case); the code stops unless every count is a
+#'   whole number, not negative.
 #' @param paired Paired (McNemar) test when `stats = TRUE`.
 #' @param legend.title Legend title.
 #' @param xlab,title Axis title and plot title.
 #' @param weights Optional name of a column of case weights: counts and
 #'   percentages are weighted (no statistics; BetterGG itself has no weights).
+#'   The code stops if a weight is negative or all are 0.
 #' @param facet Optional name of a column splitting the bars into panels.
 #' @param cramers_v With `stats = TRUE` and an unpaired parametric test of
 #'   association: `"bias-corrected"` (the default, as [ggbarstats()] prints it,
@@ -393,7 +401,8 @@ recipe_barstats <- function(data, x, y, name = "plot", counts = NULL, stats = FA
 #' @param y Optional name of a column whose levels get one pie each.
 #' @param max_labels Draw percentage labels only up to this many categories
 #'   (all categories stay in the legend).
-#' @param weights Optional name of a column of case weights (no statistics).
+#' @param weights Optional name of a column of case weights (no statistics);
+#'   the code stops if a weight is negative or all are 0.
 #' @param title Plot title.
 #' @return R code as one character string.
 #' @examples
@@ -467,9 +476,13 @@ recipe_piestats <- function(data, x, y = NULL, name = "plot", counts = NULL, sta
     "{name}_data <- {data}[stats::complete.cases({data}[, {cols}, drop = FALSE]), {cols}, drop = FALSE]",
     if (!is.null(counts)) c(
       "# One row per case: repeat each row by its count.",
+      "if (any({name}_data[[{cs}]] < 0 | {name}_data[[{cs}]] %% 1 != 0)) stop(\"BetterGG: counts must be whole numbers, not negative.\")",
       "{name}_data <- {name}_data[rep(seq_len(nrow({name}_data)), {name}_data[[{cs}]]), setdiff(names({name}_data), {cs}), drop = FALSE]"),
     paste0("for (column in ", .vec(c(x, y, facet)), ") {name}_data[[column]] <- as.factor({name}_data[[column]])"),
-    if (!is.null(weights)) "{name}_weight <- {name}_data[[{ws}]]" else "{name}_weight <- rep(1, nrow({name}_data))",
+    if (!is.null(weights)) c("{name}_weight <- {name}_data[[{ws}]]",
+      "if (any({name}_weight < 0)) stop(\"BetterGG: weights must not be negative.\")",
+      "if (sum({name}_weight) <= 0) stop(\"BetterGG: there are no weighted cases.\")") else
+      "{name}_weight <- rep(1, nrow({name}_data))",
     "",
     "# 2. Count{weighted} and percentage of each category{within}."),
     collapse = "\n")), c(v, within = if (is.null(y)) "" else " within each bar",

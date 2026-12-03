@@ -37,7 +37,7 @@
 .wrap_categorical <- function(name) {
   force(name)
   function(..., min_label_percent = 5, wrap_width = 40) {
-    .check_own_args(names(rlang::enquos(...)), .categorical_own_args)
+    .check_own_args(names(rlang::enquos(...)), .categorical_own_args, name)
     .check_label_args(min_label_percent, wrap_width)
     call <- sys.call()
     env <- parent.frame()

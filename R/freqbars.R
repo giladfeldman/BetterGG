@@ -20,9 +20,9 @@
 #' @param data A data frame.
 #' @param x The categorical column (bare or quoted).
 #' @param counts Optional column of frequency counts (one row per category
-#'   instead of one row per case).
+#'   instead of one row per case). An error if a count is negative.
 #' @param weights Optional column of case weights: counts and percentages are
-#'   weighted.
+#'   weighted. An error if a weight is negative or all weights are 0.
 #' @param orientation `"auto"`, `"vertical"` or `"horizontal"`.
 #' @param sort `"auto"` (by count for the horizontal bars of an unordered
 #'   factor, otherwise level order), `"count"` (largest first) or
@@ -57,8 +57,10 @@ ggfreqbars <- function(data, x, counts = NULL, weights = NULL,
 #' @inheritParams recipe_barstats
 #' @inheritParams ggfreqbars
 #' @param x Name of the categorical column.
-#' @param counts Optional name of a column of frequency counts.
-#' @param weights Optional name of a column of case weights.
+#' @param counts Optional name of a column of frequency counts (an error if
+#'   one is negative).
+#' @param weights Optional name of a column of case weights (an error if one
+#'   is negative or all are 0).
 #' @param xlab Category axis title.
 #' @param ylab Percentage axis title (the number of cases is added).
 #' @param title Plot title.
@@ -91,6 +93,10 @@ recipe_freqbars <- function(data, x, name = "plot", counts = NULL, weights = NUL
     "{name}_data <- {data}[stats::complete.cases({data}[, {cols}, drop = FALSE]), {cols}, drop = FALSE]",
     "{name}_data[[{xs}]] <- as.factor({name}_data[[{xs}]])",
     paste0("{name}_weight <- ", weight),
+    if (!is.null(weights) || !is.null(counts)) c(
+      if (!is.null(weights)) paste0("if (any({name}_data[[", .lit(weights), "]] < 0)) stop(\"BetterGG: weights must not be negative.\")"),
+      if (!is.null(counts)) paste0("if (any({name}_data[[", .lit(counts), "]] < 0)) stop(\"BetterGG: counts must not be negative.\")"),
+      "if (sum({name}_weight) <= 0) stop(\"BetterGG: there are no weighted cases.\")"),
     "",
     paste0("# 2. Count", if (is.null(weights) && is.null(counts)) "" else " (weighted)",
       " and percentage of each category."),

@@ -17,13 +17,13 @@ test_that("between-subjects raincloud: identical statistics, raincloud layers", 
 
   g <- geoms(rain)
   expect_false("GeomViolin" %in% g)
-  expect_true(all(c("GeomSlabinterval", "GeomDotsinterval", "GeomBoxplot", "GeomSignif", "GeomLabelRepel") %in% g) ||
-    all(c("GeomSlab", "GeomDots", "GeomBoxplot", "GeomSignif", "GeomLabelRepel") %in% g))
+  expect_true(all(c("GeomSlabinterval", "GeomDotsinterval", "GeomBoxplot", "GeomSignif", "GeomText") %in% g) ||
+    all(c("GeomSlab", "GeomDots", "GeomBoxplot", "GeomSignif", "GeomText") %in% g))
   # centrality labels are ggstatsplot's own
-  lab <- function(p) Filter(function(l) inherits(l$geom, "GeomLabelRepel"), p$layers)[[1]]$data$expression
+  lab <- function(p) Filter(function(l) inherits(l$geom, c("GeomLabelRepel", "GeomText")), p$layers)[[1]]$data$expression
   expect_identical(lab(rain), lab(orig))
   # APA p-values applied
-  expect_false(any(grepl("e-", deparse(rain$labels$subtitle))))
+  expect_false(any(grepl("[0-9]e-", deparse(rain$labels$subtitle))))
   # the plot renders
   expect_no_error(ggplot2::ggplot_build(rain))
 })

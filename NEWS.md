@@ -1,3 +1,42 @@
+# BetterGG 0.2.4
+
+Raincloud consistency (`ggbetweenrain()`, `ggwithinrain()`, their `grouped_*` versions and
+`recipe_betweenrain()`/`recipe_withinrain()`); the bracket, letter and number fixes also reach
+`ggbetweenstats()`/`ggwithinstats()` and the other wrappers' subtitles.
+
+- Rain dots are one fixed size (1.6 mm) in every group and panel. Before, ggdist shrank the dots
+  until the tallest stack fitted, so tied values (a 1-7 or 1-9 rating scale, means of a few items,
+  n = 200 per group) turned into slivers that looked like flat lines, and each panel of a figure
+  had its own dot size. A long stack of ties now overlaps its dots (`overflow = "compress"`), so
+  its length still shows the count. Within-subjects points are spread a little sideways (at most
+  0.08, by their place in the condition, no random numbers) so tied values show as a row of
+  points; the values never move.
+- Pairwise brackets no longer overwrite each other: 'ggstatsplot' steps each bracket up by a
+  fixed share of the data range, so with many brackets (5 groups, 10 pairs) each step became
+  smaller than its label. Brackets now sit in rows spaced for their labels (in millimetres of a
+  9 cm panel), above all the data; brackets that share no group share a row. Also in
+  `ggbetweenstats()`/`ggwithinstats()`.
+- The y axis covers the data (whole numbers for a short rating scale), not the rows of brackets.
+  New `y.limits = c(1, 7)` gives the response scale: the axis covers it and the brackets sit above
+  it. (`+ scale_y_continuous(limits = c(1, 7))` removed every bracket above 7.)
+- The labels of the group centres ("mean = x.xx", ggstatsplot's own text) sit in one row under the
+  data, centred on each group, instead of being pushed by ggrepel onto the box, the cloud or each
+  other; in narrow panels every second label goes one row lower; left of the data when horizontal.
+- New `pairwise.display = "letters"`: all pairwise comparisons as a compact letter display above
+  the groups (groups sharing a letter do not differ at `pairwise.alpha`), computed from
+  'ggstatsplot''s own adjusted p-values for every pair. New `pairwise_letters()` (insert-absorb
+  algorithm).
+- Games-Howell + Holm: with `type = "parametric"`, 'ggstatsplot' runs Games-Howell, whose
+  p-values are already adjusted for all pairs, and then applies `p.adjust.method` ("holm") to
+  them again, labelled "Holm-adj.". BetterGG keeps the numbers but the pairwise note now reads
+  "Games-Howell (already family-wise), then Holm"; `p.adjust.method = "none"` gives Games-Howell
+  adjusted once. Documented in `?ggbetweenrain`.
+- Subtitles and captions: a number 'ggstatsplot' prints in scientific notation (e.g.
+  `omega_p^2 = 4.71e-03`) is shown with fixed decimals from its exact value (`0.005`; three
+  decimals when two would show 0.00), and a confidence interval that ends at exactly 1 (the
+  one-sided intervals of omega/eta squared and Cramer's V) is labelled `CI95%, one-sided`. The
+  recipes' `figure_apa_p()` does the same.
+
 # BetterGG 0.2.3
 
 - `ggfactorialrain()`/`recipe_factorialrain()`: when the outcome has few distinct values (2 to 15,

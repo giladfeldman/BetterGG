@@ -23,6 +23,7 @@ recipe_betweenrain(
   means = NULL,
   means_label = "EMM",
   orientation = c("vertical", "horizontal"),
+  y.limits = NULL,
   setup = TRUE
 )
 }
@@ -67,6 +68,10 @@ of the observed group means.}
 \item{means_label}{Subscript naming the model means in the labels.}
 
 \item{orientation}{\code{"vertical"} or \code{"horizontal"}.}
+
+\item{y.limits}{Optional response scale, e.g. \code{c(1, 7)}: the y axis covers
+it (ticks at every whole number of a short rating scale) and the brackets
+and labels are placed outside it.}
 
 \item{setup}{Include \code{\link[=recipe_setup]{recipe_setup()}} code so the result runs on its own.}
 }

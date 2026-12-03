@@ -32,6 +32,14 @@ apa_p_value <- function(p, digits = 3L) {
 #' comparison brackets, and per-row labels (pie/bar proportion tests,
 #' regression coefficient labels). Grouped plots are handled panel by panel.
 #'
+#' In the subtitle and caption it also writes any other number that
+#' 'ggstatsplot' shows in scientific notation (an effect size such as
+#' `1.14e-03`) with fixed decimals (two, or three when two would show 0.00),
+#' from the exact value when it is stored with the plot; and it marks a
+#' confidence interval that ends at exactly 1 (the one-sided intervals of
+#' omega/eta/epsilon squared and Cramer's V that 'effectsize' computes by
+#' default) as one-sided: `CI95%, one-sided [0.04, 1.00]`.
+#'
 #' Each new value is computed from the exact p-value that 'ggstatsplot' stored
 #' with the plot. Before replacing, the function checks that this exact value
 #' rounds to the text currently shown; if it does not (or cannot be found),
@@ -57,6 +65,7 @@ apa_p <- function(plot, digits = 3L) {
       raw <- if (!is.null(src) && "p.value" %in% names(src)) src$p.value[1] else NA_real_
       plot$labels[[slot]] <- .rewrite(lab, raw, digits, where = slot)
     }
+    if (!is.null(plot$labels[[slot]])) plot$labels[[slot]] <- .fixed_numbers(plot$labels[[slot]], src)
   }
 
   # 2. layers: pairwise brackets and per-row labels
@@ -201,4 +210,43 @@ apa_p <- function(plot, digits = 3L) {
   # ggstatsplot shows p = 0 as the smallest positive double
   if (raw == 0) raw <- .Machine$double.xmin
   abs(raw - num) <= tol * (1 + 1e-8)
+}
+
+# Numbers in scientific notation (not p-values, handled above) in fixed
+# decimals, and a confidence interval ending at exactly 1 marked one-sided.
+.fixed_numbers <- function(lab, src) {
+  if (is.expression(lab)) {
+    for (i in seq_along(lab)) lab[[i]] <- .fixed_numbers(lab[[i]], src)
+    return(lab)
+  }
+  if (!is.language(lab)) return(lab)
+  vals <- numeric()
+  if (is.data.frame(src) && nrow(src)) {
+    first <- c("estimate", "conf.low", "conf.high", "statistic")
+    cols <- c(intersect(first, names(src)), setdiff(names(src), first))
+    cols <- cols[vapply(src[cols], is.numeric, logical(1))]
+    vals <- vapply(cols, function(cl) src[[cl]][1], numeric(1))
+  }
+  one_sided <- is.data.frame(src) && "conf.high" %in% names(src) && isTRUE(src$conf.high[1] == 1)
+  walk <- function(e) {
+    if (is.character(e) && length(e) == 1L && grepl("^-?[0-9.]+e[-+]?[0-9]+$", e, ignore.case = TRUE)) {
+      hit <- vals[!is.na(vals) & vapply(vals, function(v) .consistent(v, e), logical(1))]
+      return(.fixed_decimals(if (length(hit)) hit[[1]] else as.numeric(e)))
+    }
+    if (!is.call(e)) return(e)
+    if (one_sided && identical(e[[1]], as.name("[")) && length(e) == 3L &&
+      identical(e[[2]], as.name("CI")) && is.character(e[[3]]) && !grepl("one-sided", e[[3]], fixed = TRUE)) {
+      e[[3]] <- paste0(e[[3]], ", one-sided")
+      return(e)
+    }
+    for (i in seq_along(e)[-1]) if (!is.null(e[[i]])) e[[i]] <- walk(e[[i]])
+    e
+  }
+  walk(lab)
+}
+
+.fixed_decimals <- function(v) {
+  s <- formatC(v, format = "f", digits = 2)
+  if (v != 0 && as.numeric(s) == 0) s <- formatC(v, format = "f", digits = 3)
+  s
 }

@@ -12,7 +12,8 @@ ggbetweenrain(
   cloud.args = list(),
   box.args = list(),
   rain.args = list(),
-  orientation = c("vertical", "horizontal")
+  orientation = c("vertical", "horizontal"),
+  y.limits = NULL
 )
 
 ggwithinrain(
@@ -20,7 +21,8 @@ ggwithinrain(
   cloud.args = list(),
   box.args = list(),
   rain.args = list(),
-  orientation = c("vertical", "horizontal")
+  orientation = c("vertical", "horizontal"),
+  y.limits = NULL
 )
 
 grouped_ggbetweenrain(
@@ -32,7 +34,8 @@ grouped_ggbetweenrain(
   cloud.args = list(),
   box.args = list(),
   rain.args = list(),
-  orientation = c("vertical", "horizontal")
+  orientation = c("vertical", "horizontal"),
+  y.limits = NULL
 )
 
 grouped_ggwithinrain(
@@ -44,7 +47,8 @@ grouped_ggwithinrain(
   cloud.args = list(),
   box.args = list(),
   rain.args = list(),
-  orientation = c("vertical", "horizontal")
+  orientation = c("vertical", "horizontal"),
+  y.limits = NULL
 )
 }
 \arguments{
@@ -59,6 +63,13 @@ within-subjects, where the points stay linked by their subject lines).}
 
 \item{orientation}{\code{"vertical"} (default, like 'ggstatsplot') or
 \code{"horizontal"} (groups on the y axis, clouds above the rain).}
+
+\item{y.limits}{Optional response scale, e.g. \code{c(1, 7)} for a 1-7 rating
+scale: the y axis covers it (a tick at every whole number of a short
+scale) and the brackets and labels are placed outside it. Use this
+instead of adding \code{scale_y_continuous(limits = ...)}, which removes every
+bracket above the limits (and the pairwise note). An error if the data
+run outside it.}
 
 \item{data, grouping.var, plotgrid.args, annotation.args}{As in
 \code{\link[ggstatsplot:grouped_ggbetweenstats]{ggstatsplot::grouped_ggbetweenstats()}}: one raincloud per level of
@@ -79,8 +90,41 @@ raincloud: a half-density "cloud", a narrow box, and the raw data as "rain".
 The statistics are not recomputed here: 'ggstatsplot' builds the plot and
 only its drawing layers are replaced, so every number on the plot is the
 number 'ggstatsplot' reports for the same call.
+
+\strong{Layout.} The rain dots have one size (1.6 mm) in every group and panel;
+a long stack of tied values (a rating scale) overlaps its dots instead of
+shrinking them (change with \code{rain.args = list(binwidth = grid::unit(2, "mm"))}). Within-subjects points are spread a little sideways (at most
+0.08) so tied values show as a row of points; values never move. The
+labels of the group centres (ggstatsplot's own) sit in one row under the
+data, every second one a row lower when the groups are close. Pairwise
+brackets sit in rows above the data: brackets that share no group share a
+row, and the rows are spaced for their labels (they never overlap one
+another or the data). The y axis covers the data (or \code{y.limits}), not the
+rows of brackets. The space is reserved for a panel at least about 9 cm
+tall; with many brackets in a smaller figure, draw it taller or use
+letters.
+
+\strong{Letters.} \code{pairwise.display = "letters"} (passed with the other
+'ggstatsplot' arguments) shows every pairwise comparison as a compact
+letter display above the groups instead of brackets: groups sharing a
+letter do not differ at \code{pairwise.alpha} (default .05). The letters come
+from the adjusted p-values 'ggstatsplot' computes for all pairs (see
+\code{\link[=pairwise_letters]{pairwise_letters()}}); the note on the right names the test and the
+adjustment. Also for \code{\link[=ggbetweenstats]{ggbetweenstats()}}, \code{\link[=ggwithinstats]{ggwithinstats()}} and the
+\verb{grouped_*} versions.
+
+\strong{Games-Howell and Holm.} With \code{type = "parametric"} (Welch's ANOVA), the
+pairwise test of 'ggstatsplot' is Games-Howell, whose p-values are already
+adjusted for all pairs (studentized range), and \code{p.adjust.method} (default
+\code{"holm"}) is then applied to them a second time. The result is labelled
+"Holm-adj." but is doubly adjusted and conservative. BetterGG keeps
+'ggstatsplot''s numbers and says so in the pairwise note ("Games-Howell
+(already family-wise), then Holm"). For Games-Howell adjusted once, pass
+\code{p.adjust.method = "none"} (the labels then read "unadj.", but the
+Games-Howell p-values are family-wise adjusted).
 }
 \examples{
 ggbetweenrain(mtcars, cyl, mpg)
+ggbetweenrain(mtcars, cyl, mpg, pairwise.display = "letters")
 ggwithinrain(ggstatsplot::bugs_long, condition, desire, subject.id = subject)
 }

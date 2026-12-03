@@ -19,26 +19,68 @@
 #'   within-subjects, where the points stay linked by their subject lines).
 #' @param orientation `"vertical"` (default, like 'ggstatsplot') or
 #'   `"horizontal"` (groups on the y axis, clouds above the rain).
+#' @param y.limits Optional response scale, e.g. `c(1, 7)` for a 1-7 rating
+#'   scale: the y axis covers it (a tick at every whole number of a short
+#'   scale) and the brackets and labels are placed outside it. Use this
+#'   instead of adding `scale_y_continuous(limits = ...)`, which removes every
+#'   bracket above the limits (and the pairwise note). An error if the data
+#'   run outside it.
+#' @details
+#' **Layout.** The rain dots have one size (1.6 mm) in every group and panel;
+#' a long stack of tied values (a rating scale) overlaps its dots instead of
+#' shrinking them (change with `rain.args = list(binwidth = grid::unit(2,
+#' "mm"))`). Within-subjects points are spread a little sideways (at most
+#' 0.08) so tied values show as a row of points; values never move. The
+#' labels of the group centres (ggstatsplot's own) sit in one row under the
+#' data, every second one a row lower when the groups are close. Pairwise
+#' brackets sit in rows above the data: brackets that share no group share a
+#' row, and the rows are spaced for their labels (they never overlap one
+#' another or the data). The y axis covers the data (or `y.limits`), not the
+#' rows of brackets. The space is reserved for a panel at least about 9 cm
+#' tall; with many brackets in a smaller figure, draw it taller or use
+#' letters.
+#'
+#' **Letters.** `pairwise.display = "letters"` (passed with the other
+#' 'ggstatsplot' arguments) shows every pairwise comparison as a compact
+#' letter display above the groups instead of brackets: groups sharing a
+#' letter do not differ at `pairwise.alpha` (default .05). The letters come
+#' from the adjusted p-values 'ggstatsplot' computes for all pairs (see
+#' [pairwise_letters()]); the note on the right names the test and the
+#' adjustment. Also for [ggbetweenstats()], [ggwithinstats()] and the
+#' `grouped_*` versions.
+#'
+#' **Games-Howell and Holm.** With `type = "parametric"` (Welch's ANOVA), the
+#' pairwise test of 'ggstatsplot' is Games-Howell, whose p-values are already
+#' adjusted for all pairs (studentized range), and `p.adjust.method` (default
+#' `"holm"`) is then applied to them a second time. The result is labelled
+#' "Holm-adj." but is doubly adjusted and conservative. BetterGG keeps
+#' 'ggstatsplot''s numbers and says so in the pairwise note ("Games-Howell
+#' (already family-wise), then Holm"). For Games-Howell adjusted once, pass
+#' `p.adjust.method = "none"` (the labels then read "unadj.", but the
+#' Games-Howell p-values are family-wise adjusted).
 #' @return A `ggplot` object.
 #' @examples
 #' ggbetweenrain(mtcars, cyl, mpg)
+#' ggbetweenrain(mtcars, cyl, mpg, pairwise.display = "letters")
 #' ggwithinrain(ggstatsplot::bugs_long, condition, desire, subject.id = subject)
 #' @export
 ggbetweenrain <- function(..., cloud.args = list(), box.args = list(),
-                          rain.args = list(), orientation = c("vertical", "horizontal")) {
+                          rain.args = list(), orientation = c("vertical", "horizontal"), y.limits = NULL) {
   .check_own_args(names(rlang::enquos(...)), .rain_own_args)
   res <- .call_ggstatsplot("ggbetweenstats", sys.call(), parent.frame(), drop = .rain_own_args)
-  plot <- .to_raincloud(res$plot, paired = FALSE, cloud.args, box.args, rain.args, match.arg(orientation))
+  plot <- .to_raincloud(res$plot, paired = FALSE, cloud.args, box.args, rain.args, match.arg(orientation),
+    y.limits = y.limits, letters = res$letters, alpha = res$alpha)
   .finish(plot, res$given)
 }
 
 #' @rdname ggbetweenrain
 #' @export
 ggwithinrain <- function(..., cloud.args = list(), box.args = list(),
-                         rain.args = list(), orientation = c("vertical", "horizontal")) {
+                         rain.args = list(), orientation = c("vertical", "horizontal"), y.limits = NULL) {
   .check_own_args(names(rlang::enquos(...)), .rain_own_args)
   res <- .call_ggstatsplot("ggwithinstats", sys.call(), parent.frame(), drop = .rain_own_args)
-  plot <- .to_raincloud(res$plot, paired = TRUE, cloud.args, box.args, rain.args, match.arg(orientation))
+  plot <- .to_raincloud(res$plot, paired = TRUE, cloud.args, box.args, rain.args, match.arg(orientation),
+    y.limits = y.limits, letters = res$letters, alpha = res$alpha)
   .finish(plot, res$given)
 }
 
@@ -50,20 +92,22 @@ ggwithinrain <- function(..., cloud.args = list(), box.args = list(),
 #' @export
 grouped_ggbetweenrain <- function(data, ..., grouping.var, plotgrid.args = list(),
                                   annotation.args = list(), cloud.args = list(), box.args = list(),
-                                  rain.args = list(), orientation = c("vertical", "horizontal")) {
+                                  rain.args = list(), orientation = c("vertical", "horizontal"),
+                                  y.limits = NULL) {
   .grouped_rain("ggbetweenstats", FALSE, match.call(), parent.frame(), data,
     rlang::enquo(grouping.var), plotgrid.args, annotation.args,
-    cloud.args, box.args, rain.args, match.arg(orientation))
+    cloud.args, box.args, rain.args, match.arg(orientation), y.limits)
 }
 
 #' @rdname ggbetweenrain
 #' @export
 grouped_ggwithinrain <- function(data, ..., grouping.var, plotgrid.args = list(),
                                  annotation.args = list(), cloud.args = list(), box.args = list(),
-                                 rain.args = list(), orientation = c("vertical", "horizontal")) {
+                                 rain.args = list(), orientation = c("vertical", "horizontal"),
+                                 y.limits = NULL) {
   .grouped_rain("ggwithinstats", TRUE, match.call(), parent.frame(), data,
     rlang::enquo(grouping.var), plotgrid.args, annotation.args,
-    cloud.args, box.args, rain.args, match.arg(orientation))
+    cloud.args, box.args, rain.args, match.arg(orientation), y.limits)
 }
 
 # One panel per level, titled by the level, combined with
@@ -71,20 +115,24 @@ grouped_ggwithinrain <- function(data, ..., grouping.var, plotgrid.args = list()
 # grouped_* functions. Each panel re-runs the user's own call on that level's
 # rows, so tidy-eval arguments keep working.
 .grouped_rain <- function(upstream, paired, call, env, data, gv, plotgrid.args,
-                          annotation.args, cloud.args, box.args, rain.args, orientation) {
+                          annotation.args, cloud.args, box.args, rain.args, orientation, y.limits = NULL) {
   data <- dplyr::filter(data, !is.na(!!gv))
   levels <- unique(dplyr::pull(data, !!gv))
   levels <- if (is.factor(levels)) levels(droplevels(levels)) else sort(levels)
   drop <- c("grouping.var", "plotgrid.args", "annotation.args", .rain_own_args)
   .check_own_args(names(call), drop)
   given <- NULL
+  # panels side by side are narrower: as many columns as combine_plots() draws
+  ncol <- plotgrid.args$ncol %||% if (!is.null(plotgrid.args$nrow)) ceiling(length(levels) / plotgrid.args$nrow) else
+    ceiling(sqrt(length(levels)))
   plots <- lapply(levels, function(lv) {
     cl <- call
     cl$data <- dplyr::filter(data, !!gv == lv)
     cl$title <- as.character(lv)
     res <- .call_ggstatsplot(upstream, cl, env, drop = drop)
     given <<- res$given
-    .to_raincloud(res$plot, paired, cloud.args, box.args, rain.args, orientation)
+    .to_raincloud(res$plot, paired, cloud.args, box.args, rain.args, orientation,
+      y.limits = y.limits, letters = res$letters, alpha = res$alpha, width = 150 / ncol)
   })
   combined <- ggstatsplot::combine_plots(plots, plotgrid.args = plotgrid.args, annotation.args = annotation.args)
   .finish(combined, given)
@@ -93,13 +141,26 @@ grouped_ggwithinrain <- function(data, ..., grouping.var, plotgrid.args = list()
 .default_rain_args <- list(
   cloud = list(adjust = 1, width = 0.5, justification = -0.25, alpha = 0.5, normalize = "groups"),
   box = list(width = 0.12, alpha = 0.6, outlier.shape = NA, na.rm = TRUE),
-  rain_between = list(side = "left", justification = 1.2, scale = 0.45, alpha = 0.7, layout = "swarm"),
+  # A fixed dot size (1.6 mm) in every group and panel. Without it ggdist shrinks
+  # the dots until the tallest stack fits, and tied values (a rating scale)
+  # turn into slivers that look like lines; "compress" overlaps the dots of a
+  # long stack instead, so its length still shows the count.
+  rain_between = list(side = "left", justification = 1.2, scale = 0.45, alpha = 0.7, layout = "swarm",
+    binwidth = grid::unit(1.6, "mm"), overflow = "compress"),
   rain_within = list(size = 2, alpha = 0.5, na.rm = TRUE)
 )
 
 .rain_nudge <- -0.22
 
-.rain_own_args <- c("cloud.args", "box.args", "rain.args", "orientation")
+# Within-subjects rain: each point moves sideways by a fixed amount (at most
+# 0.08) set by its place in its condition, so tied values (a rating scale) show
+# as a row of points instead of one; the values themselves are not moved.
+.rain_spread <- function(position) {
+  index <- stats::ave(seq_along(position), position, FUN = seq_along)
+  ((index * 0.618034) %% 1 - 0.5) / 6
+}
+
+.rain_own_args <- c("cloud.args", "box.args", "rain.args", "orientation", "y.limits")
 
 # BetterGG's own arguments come after `...`, where R does not match partial
 # names; an abbreviation would otherwise be silently ignored.
@@ -118,7 +179,8 @@ grouped_ggwithinrain <- function(data, ..., grouping.var, plotgrid.args = list()
 #' @importFrom rlang .data
 NULL
 
-.to_raincloud <- function(plot, paired, cloud.args, box.args, rain.args, orientation) {
+.to_raincloud <- function(plot, paired, cloud.args, box.args, rain.args, orientation,
+                          y.limits = NULL, letters = FALSE, alpha = 0.05, width = 150) {
   geoms <- vapply(plot$layers, function(l) class(l$geom)[1], "")
   own_data <- vapply(plot$layers, function(l) is.data.frame(l$data), logical(1))
 
@@ -151,7 +213,8 @@ NULL
     lv <- levels(droplevels(factor(plot$data[[xname]])))
     mirror <- length(lv) == 2L
     xpos <- match(as.character(plot$data[[xname]]), lv)
-    plot$data$.bgg_rain_x <- xpos + ifelse(mirror & xpos == 1L, -.rain_nudge, .rain_nudge)
+    plot$data$.bgg_rain_x <- xpos + ifelse(mirror & xpos == 1L, -.rain_nudge, .rain_nudge) +
+      .rain_spread(xpos)
 
     rain <- do.call(
       ggplot2::geom_point,
@@ -193,6 +256,8 @@ NULL
   }
 
   plot$layers <- c(cloud, list(rain, box), plot$layers[!drawing])
+  plot <- .place_statistics(plot, labels = TRUE, horizontal = orientation == "horizontal",
+    y.limits = y.limits, letters = letters, alpha = alpha, width = width)
   plot <- .fill_like_colour(plot)
   if (orientation == "horizontal") plot <- plot + ggplot2::coord_flip()
   plot

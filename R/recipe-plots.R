@@ -83,7 +83,7 @@ recipe_histostats <- function(data, x, name = "plot", type = "parametric", stats
     "# Statistics (statsExpressions): one-sample test against {tv}; p-values in APA style.",
     "{name}_test <- statsExpressions::one_sample_test({name}_data, x = {X}, test.value = {tv}, type = {type},",
     "  alternative = {alt}, conf.level = {conf}, tr = {tr}, digits = 2L)",
-    "{name}_subtitle <- figure_apa_p({name}_test$expression[[1]], {name}_test$p.value[[1]])",
+    "{name}_subtitle <- figure_apa_p({name}_test$expression[[1]], {name}_test$p.value[[1]], {name}_test)",
     if (isTRUE(bf.message) && type == "parametric") paste(
       "{name}_caption <- statsExpressions::one_sample_test({name}_data, x = {X}, test.value = {tv},",
       "  type = \"bayes\", conf.level = {conf})$expression[[1]]", sep = "\n") else "{name}_caption <- NULL",
@@ -156,7 +156,7 @@ recipe_scatterstats <- function(data, x, y, name = "plot", type = "parametric", 
     "# Statistics (statsExpressions): correlation test; p-values in APA style.",
     "{name}_test <- statsExpressions::corr_test({name}_data, x = {X}, y = {Y}, type = {type},",
     "  conf.level = {conf}, tr = {tr}, digits = 2L)",
-    "{name}_subtitle <- figure_apa_p({name}_test$expression[[1]], {name}_test$p.value[[1]])",
+    "{name}_subtitle <- figure_apa_p({name}_test$expression[[1]], {name}_test$p.value[[1]], {name}_test)",
     if (isTRUE(bf.message) && type == "\"parametric\"") paste(
       "{name}_caption <- statsExpressions::corr_test({name}_data, x = {X}, y = {Y}, type = \"bayes\",",
       "  conf.level = {conf})$expression[[1]]", sep = "\n") else "{name}_caption <- NULL",
@@ -528,7 +528,7 @@ recipe_piestats <- function(data, x, y = NULL, name = "plot", counts = NULL, sta
     "# Statistics (statsExpressions): {what}; p-values in APA style.",
     "{name}_test <- statsExpressions::contingency_table({name}_data, x = {X}{y_arg}, type = {type},",
     "  paired = {paired}, conf.level = {conf}, digits = 2L)",
-    "{name}_subtitle <- figure_apa_p({name}_test$expression[[1]], {name}_test$p.value[[1]])",
+    "{name}_subtitle <- figure_apa_p({name}_test$expression[[1]], {name}_test$p.value[[1]], {name}_test)",
     sep = "\n")), c(v, what = if (two_way) "test of association" else "goodness of fit",
     y_arg = if (two_way) paste0(", y = ", v$Y) else "")))
   if (two_way && !isTRUE(paired) && isTRUE(uncorrected_v) && identical(type, "parametric")) {

@@ -7,7 +7,11 @@
   force(name)
   function(...) {
     res <- .call_ggstatsplot(name, sys.call(), parent.frame())
-    .finish(res$plot, res$given)
+    plot <- res$plot
+    if (sub("^grouped_", "", name) %in% c("ggbetweenstats", "ggwithinstats")) {
+      plot <- .place_all(plot, labels = FALSE, horizontal = FALSE, letters = res$letters, alpha = res$alpha)
+    }
+    .finish(plot, res$given)
   }
 }
 
@@ -30,12 +34,21 @@
     for (nm in setdiff(names(style), given)) call[[nm]] <- style[[nm]]
   }
   if (sub("^grouped_", "", name) == "ggbetweenstats") .warn_var_equal(call, env)
+  # pairwise.display = "letters" (BetterGG's own value): ggstatsplot computes
+  # every pair ("all"); the brackets are then replaced by letters.
+  letters <- FALSE
+  if (sub("^grouped_", "", name) %in% c("ggbetweenstats", "ggwithinstats") && "pairwise.display" %in% names(call) &&
+    identical(eval(call$pairwise.display, env), "letters")) {
+    letters <- TRUE
+    call$pairwise.display <- "all"
+  }
+  alpha <- if ("pairwise.alpha" %in% names(call)) eval(call$pairwise.alpha, env) else 0.05
   plot <- eval(call, env)
   .warn_missing_subtitle(call, env, plot)
   if (styled && sub("^grouped_", "", name) == "ggbetweenstats" && !"point.args" %in% given) {
     plot <- .soften_points(plot)
   }
-  list(plot = plot, given = c(given, if (styled) ".bgg_styled"))
+  list(plot = plot, given = c(given, if (styled) ".bgg_styled"), letters = letters, alpha = alpha)
 }
 
 # ggstatsplot catches an error in its statistics (e.g. performance::r2_bayes()
@@ -137,6 +150,7 @@
   }
   if (".bgg_styled" %in% given && !identical(bgg_font(), "")) plot <- .set_family(plot, bgg_font())
   if (isTRUE(getOption("BetterGG.apa", TRUE))) plot <- apa_p(plot)
+  plot <- .note_double_adjustment(plot)
   .side_counts_unlabelled(.crosses_under(plot))
 }
 
@@ -189,6 +203,20 @@
 #' 'ggstatsplot''s `ggbetweenstats()` always runs Welch's test and ignores
 #' `var.equal = TRUE`; BetterGG warns when it is given. [recipe_betweenrain()]
 #' honours it (Student's t / Fisher's ANOVA).
+#'
+#' `ggbetweenstats()`, `ggwithinstats()` (and their `grouped_*` versions)
+#' also:
+#'
+#' * place the pairwise brackets in rows that never overlap one another or
+#'   the data, with the y axis covering the data only;
+#' * accept `pairwise.display = "letters"`: every pair as a compact letter
+#'   display instead of brackets (see [ggbetweenrain()]);
+#' * say in the pairwise note when Games-Howell p-values (already adjusted for
+#'   all pairs) are adjusted a second time by `p.adjust.method`.
+#'
+#' In the subtitle and caption, numbers 'ggstatsplot' prints in scientific
+#' notation get fixed decimals, and a one-sided confidence interval ending at
+#' 1 is labelled as one-sided (see [apa_p()]).
 #'
 #' Bar and pie charts (`ggbarstats()`, `ggpiestats()` and their `grouped_*`
 #' versions) also:

@@ -31,6 +31,9 @@
 #'   of the observed group means.
 #' @param means_label Subscript naming the model means in the labels.
 #' @param orientation `"vertical"` or `"horizontal"`.
+#' @param y.limits Optional response scale, e.g. `c(1, 7)`: the y axis covers
+#'   it (ticks at every whole number of a short rating scale) and the brackets
+#'   and labels are placed outside it.
 #' @param setup Include [recipe_setup()] code so the result runs on its own.
 #' @return R code as one character string.
 #' @examples
@@ -41,7 +44,7 @@ recipe_betweenrain <- function(data, x, y, name = "plot", type = "parametric", s
                                alternative = "two.sided", bf.message = FALSE, tr = 0.2,
                                xlab = x, ylab = y, title = NULL,
                                means = NULL, means_label = "EMM",
-                               orientation = c("vertical", "horizontal"), setup = TRUE) {
+                               orientation = c("vertical", "horizontal"), y.limits = NULL, setup = TRUE) {
   .check_name1(data = data, x = x, y = y, means = means)
   .check_prefix(name)
   .check_conf(conf.level)
@@ -97,7 +100,9 @@ recipe_betweenrain <- function(data, x, y, name = "plot", type = "parametric", s
       "    width = 0.5, justification = -0.25, alpha = 0.5, normalize = \"groups\")"), X = v$X),
     "  # rain: every observation as a dot at its exact value, filled with its outline colour",
     .fill(paste0("  ggdist::stat_dots(ggplot2::aes(colour = {X}, group = {X}, fill = ggplot2::after_scale(colour)),\n",
-      "    side = \"left\", justification = 1.2, scale = 0.45, alpha = 0.7, layout = \"swarm\", family = figure_font,\n",
+      "    side = \"left\", justification = 1.2, scale = 0.45, alpha = 0.7, layout = \"swarm\",\n",
+      "    # dots of one size (1.6 mm); a long stack of tied values overlaps its dots\n",
+      "    binwidth = grid::unit(1.6, \"mm\"), overflow = \"compress\", family = figure_font,\n",
       "    show.legend = c(fill = FALSE))"), X = v$X),
     "  # box: median and quartiles",
     .fill("  ggplot2::geom_boxplot(ggplot2::aes(group = {X}), width = 0.12, alpha = 0.6, outlier.shape = NA, na.rm = TRUE)",
@@ -110,17 +115,9 @@ recipe_betweenrain <- function(data, x, y, name = "plot", type = "parametric", s
     .fill("  # group {what}: point and label", what = if (is.null(means)) centre else "model means"),
     .fill(paste0("  ggplot2::geom_point(data = {name}_summary, ggplot2::aes(x = level, y = value),\n",
       "    inherit.aes = FALSE, size = 4, colour = \"black\")"), name = name),
-    .fill(paste0("  ggrepel::geom_label_repel(data = {name}_summary, ggplot2::aes(x = level, y = value, label = label),\n",
-      "    inherit.aes = FALSE, parse = TRUE, size = 3, nudge_x = 0.4, segment.linetype = 4,\n",
-      "    min.segment.length = 0, family = figure_font)"), name = name)
+    .rain_label_layer(name, orientation)
   )
-  if (isTRUE(stats)) layers <- c(layers, .fill("  {name}_brackets", name = name))
-  layers <- c(layers,
-    .fill("  ggplot2::scale_x_discrete(labels = {name}_summary$axis_label)", name = name),
-    .fill("  ggplot2::scale_y_continuous(sec.axis = ggplot2::dup_axis(name = {sec}, breaks = NULL, labels = NULL))",
-      sec = if (isTRUE(stats)) paste0(name, "_pairwise_note") else "NULL"),
-    "  ggplot2::scale_colour_manual(values = figure_colours)",
-    "  ggplot2::scale_fill_manual(values = figure_fills)",
+  layers <- c(layers, .rain_scale_layers(name, stats),
     .fill("  ggplot2::labs(x = {xlab}, y = {ylab}, colour = {xlab}, title = {title}, subtitle = {sub}, caption = {cap})",
       xlab = .lit(xlab), ylab = .lit(ylab), title = if (is.null(title)) "NULL" else .lit(title),
       sub = if (isTRUE(stats)) paste0("figure_statistics(", name, "_subtitle)") else "NULL",
@@ -130,7 +127,9 @@ recipe_betweenrain <- function(data, x, y, name = "plot", type = "parametric", s
     if (orientation == "horizontal") "  ggplot2::coord_flip()"
   )
   plot <- .join_layers(paste0(name, "_plot"), layers)
-  code <- .code(prep, "", stats_code, if (!is.null(stats_code)) "", "# 3. The figure", plot)
+  layout <- .rain_layout_block(name, x, y, paste0("levels(", name, "_data[[", .lit(x), "]])"),
+    stats = stats, orientation = orientation, y.limits = y.limits)
+  code <- .code(prep, "", stats_code, if (!is.null(stats_code)) "", layout, "", "# 4. The figure", plot)
   .with_setup(code, setup, stats)
 }
 
@@ -190,39 +189,31 @@ recipe_betweenrain <- function(data, x, y, name = "plot", type = "parametric", s
     "if ({name}_k < 3L) {name}_test_args$alternative <- {alt}",
     "{name}_test <- do.call({name}_test_fun, {name}_test_args)",
     "# A Bayesian test has no p-value; its label is shown as statsExpressions writes it.",
-    "{name}_subtitle <- figure_apa_p({name}_test$expression[[1]], {name}_test[[\"p.value\"]][[1]])",
+    "{name}_subtitle <- figure_apa_p({name}_test$expression[[1]], {name}_test[[\"p.value\"]][[1]], {name}_test)",
     if (bayes_caption) paste(
       "{name}_caption <- {name}_test_fun({td}, x = {X}, y = {Y}{subj}, paired = {paired},",
       "  type = \"bayes\", conf.level = {conf})$expression[[1]]", sep = "\n")
     else "{name}_caption <- NULL",
     "# Pairwise comparisons (three or more groups): brackets for p < .05.",
-    "{name}_brackets <- NULL",
+    "{name}_shown <- NULL",
     "{name}_pairwise_note <- NULL",
     "if ({name}_k >= 3L) {",
     "  {name}_pairs <- statsExpressions::pairwise_comparisons({td}, x = {X}, y = {Y}{subj},",
     "    type = {type}, paired = {paired}, var.equal = {veq}, tr = {tr}, p.adjust.method = {padj}, digits = 2L)",
-    "  {name}_pairwise_note <- parse(text = paste0(\"list('Pairwise test:'~bold('\",",
-    "    sub(\"'\", \"\\\\'\", unique({name}_pairs$test), fixed = TRUE),",
+    "  {name}_test_name <- sub(\"'\", \"\\\\'\", unique({name}_pairs$test), fixed = TRUE)",
+    "  # Games-Howell p-values are already family-wise; statsExpressions adjusts them again.",
+    "  if (identical({name}_test_name, \"Games-Howell\") && !is.null({name}_pairs[[\"p.adjust.method\"]]) &&",
+    "    !identical(unique({name}_pairs$p.adjust.method), \"None\")) {",
+    "    {name}_test_name <- paste0({name}_test_name, \"') * ' (already family-wise), then ' * bold('\",",
+    "      unique({name}_pairs$p.adjust.method))",
+    "  }",
+    "  {name}_pairwise_note <- parse(text = paste0(\"list('Pairwise test:'~bold('\", {name}_test_name,",
     "    if (is.null({name}_pairs[[\"p.value\"]])) \"'), 'Bars shown:'~bold('all (Bayes factors)'))\" else",
     "      \"'), 'Bars shown:'~bold('significant'), alpha == 0.05)\"))",
     "  # as in ggbetweenstats(): Bayes factors (no p-values) get a bar for every pair",
     "  {name}_shown <- if (is.null({name}_pairs[[\"p.value\"]])) {name}_pairs else",
     "    {name}_pairs[which({name}_pairs[[\"p.value\"]] < 0.05), , drop = FALSE]",
     "  {name}_shown <- {name}_shown[order({name}_shown$group1, {name}_shown$group2, method = \"radix\"), , drop = FALSE]",
-    "  if (nrow({name}_shown)) {",
-    "    {name}_y_range <- diff(range({name}_data[[{ys}]]))",
-    "    {name}_brackets <- ggsignif::geom_signif(",
-    "      comparisons = Map(c, {name}_shown$group1, {name}_shown$group2),",
-    "      annotations = vapply(seq_len(nrow({name}_shown)), function(i) {",
-    "        paste(deparse(figure_apa_p({name}_shown$expression[[i]], {name}_shown[[\"p.value\"]][i]),",
-    "          width.cutoff = 500L), collapse = \"\")",
-    "      }, character(1)),",
-    "      map_signif_level = TRUE, test = NULL, parse = TRUE, textsize = 3, tip_length = 0.01, na.rm = TRUE,",
-    "      family = figure_font,",
-    "      margin_top = if ({name}_y_range > 0) 0.05 + 0.025 * max(0, {name}_data[[{ys}]]) / {name}_y_range else 0.05,",
-    "      step_increase = nrow({name}_pairs) / (20 * (nrow({name}_pairs) - 1L))",
-    "    )",
-    "  }",
     "}",
     sep = "\n"), name = v$name, xs = v$xs, ys = v$ys, X = v$X, Y = v$Y, subj = v$subj,
     paired = v$paired, type = v$type, veq = v$veq, conf = v$conf, tr = v$tr, padj = v$padj, alt = v$alt,
@@ -250,7 +241,7 @@ recipe_withinrain <- function(data, x, y, subject, name = "plot", type = "parame
                               stats = FALSE, conf.level = 0.95, p.adjust.method = "holm",
                               alternative = "two.sided", bf.message = FALSE, tr = 0.2,
                               xlab = x, ylab = y, title = NULL,
-                              orientation = c("vertical", "horizontal"), setup = TRUE) {
+                              orientation = c("vertical", "horizontal"), y.limits = NULL, setup = TRUE) {
   .check_name1(data = data, x = x, y = y, subject = subject)
   .check_prefix(name)
   .check_conf(conf.level)
@@ -282,7 +273,11 @@ recipe_withinrain <- function(data, x, y, subject, name = "plot", type = "parame
     "{name}_levels <- levels({name}_data[[{xs}]])",
     "{name}_position <- match(as.character({name}_data[[{xs}]]), {name}_levels)",
     "{name}_mirror <- length({name}_levels) == 2L",
-    "{name}_data$rain_x <- {name}_position + ifelse({name}_mirror & {name}_position == 1L, 0.22, -0.22)",
+    "# Each point moves sideways by a fixed amount (at most 0.08) set by its place in its",
+    "# condition, so tied values show as a row of points; the values are not moved.",
+    "{name}_index <- stats::ave(seq_along({name}_position), {name}_position, FUN = seq_along)",
+    "{name}_data$rain_x <- {name}_position + ifelse({name}_mirror & {name}_position == 1L, 0.22, -0.22) +",
+    "  ((({name}_index * 0.618034) %% 1) - 0.5) / 6",
     "",
     "# 2. Condition sizes and the condition {centre} shown as a labelled point.",
     "{name}_groups <- split({name}_data[[{ys}]], {name}_data[[{xs}]])",
@@ -341,17 +336,9 @@ recipe_withinrain <- function(data, x, y, subject, name = "plot", type = "parame
       "    inherit.aes = FALSE, linewidth = 1, colour = \"red\", alpha = 0.5)"), name = name),
     .fill(paste0("  ggplot2::geom_point(data = {name}_summary, ggplot2::aes(x = level, y = value),\n",
       "    inherit.aes = FALSE, size = 4, colour = \"black\")"), name = name),
-    .fill(paste0("  ggrepel::geom_label_repel(data = {name}_summary, ggplot2::aes(x = level, y = value, label = label),\n",
-      "    inherit.aes = FALSE, parse = TRUE, size = 3, nudge_x = 0.4, segment.linetype = 4,\n",
-      "    min.segment.length = 0, family = figure_font)"), name = name)
+    .rain_label_layer(name, orientation)
   )
-  if (isTRUE(stats)) layers <- c(layers, .fill("  {name}_brackets", name = name))
-  layers <- c(layers,
-    .fill("  ggplot2::scale_x_discrete(labels = {name}_summary$axis_label)", name = name),
-    .fill("  ggplot2::scale_y_continuous(sec.axis = ggplot2::dup_axis(name = {sec}, breaks = NULL, labels = NULL))",
-      sec = if (isTRUE(stats)) paste0(name, "_pairwise_note") else "NULL"),
-    "  ggplot2::scale_colour_manual(values = figure_colours)",
-    "  ggplot2::scale_fill_manual(values = figure_fills)",
+  layers <- c(layers, .rain_scale_layers(name, stats),
     .fill("  ggplot2::labs(x = {xlab}, y = {ylab}, colour = {xlab}, title = {title}, subtitle = {sub}, caption = {cap})",
       xlab = .lit(xlab), ylab = .lit(ylab), title = if (is.null(title)) "NULL" else .lit(title),
       sub = if (isTRUE(stats)) paste0("figure_statistics(", name, "_subtitle)") else "NULL",
@@ -361,6 +348,8 @@ recipe_withinrain <- function(data, x, y, subject, name = "plot", type = "parame
     if (orientation == "horizontal") "  ggplot2::coord_flip()"
   )
   plot <- .join_layers(paste0(name, "_plot"), layers)
-  code <- .code(prep, "", stats_code, if (!is.null(stats_code)) "", "# 3. The figure", plot)
+  layout <- .rain_layout_block(name, x, y, paste0(name, "_levels"),
+    stats = stats, orientation = orientation, y.limits = y.limits)
+  code <- .code(prep, "", stats_code, if (!is.null(stats_code)) "", layout, "", "# 4. The figure", plot)
   .with_setup(code, setup, stats)
 }

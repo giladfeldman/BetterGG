@@ -86,6 +86,21 @@ change it, \code{NULL} to keep 'ggstatsplot''s palette.
 \code{var.equal = TRUE}; BetterGG warns when it is given. \code{\link[=recipe_betweenrain]{recipe_betweenrain()}}
 honours it (Student's t / Fisher's ANOVA).
 
+\code{ggbetweenstats()}, \code{ggwithinstats()} (and their \verb{grouped_*} versions)
+also:
+\itemize{
+\item place the pairwise brackets in rows that never overlap one another or
+the data, with the y axis covering the data only;
+\item accept \code{pairwise.display = "letters"}: every pair as a compact letter
+display instead of brackets (see \code{\link[=ggbetweenrain]{ggbetweenrain()}});
+\item say in the pairwise note when Games-Howell p-values (already adjusted for
+all pairs) are adjusted a second time by \code{p.adjust.method}.
+}
+
+In the subtitle and caption, numbers 'ggstatsplot' prints in scientific
+notation get fixed decimals, and a one-sided confidence interval ending at
+1 is labelled as one-sided (see \code{\link[=apa_p]{apa_p()}}).
+
 Bar and pie charts (\code{ggbarstats()}, \code{ggpiestats()} and their \verb{grouped_*}
 versions) also:
 \itemize{

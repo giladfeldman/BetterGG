@@ -420,7 +420,8 @@ test_that("the uncorrected Cramer's V option prints V as jamovi computes it", {
     eval(parse(text = fn("d", "a", "b", stats = TRUE, cramers_v = "uncorrected")), e)
     expect_equal(unname(e$plot_v), expected)
     label <- gsub("[[:space:]]+", " ", paste(deparse(e$plot_subtitle), collapse = " "))
-    expect_match(label, formatC(expected, format = "f", digits = 2), fixed = TRUE)
+    expect_match(label, paste0("== \"", sub("^0", "", formatC(expected, format = "f", digits = 2)), "\""), fixed = TRUE)
+    expect_no_match(label, "== \"0[.]") # V, like p, has no leading zero
     expect_match(label, "italic(p) == \".144\"", fixed = TRUE)
     expect_false(grepl("widehat|CI", label))
   }
@@ -495,10 +496,12 @@ test_that("reliability: a constant item or total is named, never shown as NA/NaN
   expect_identical(real$patches$annotation$subtitle, env$r_plot$patches$annotation$subtitle)
   # every item constant: alpha is not estimable either
   z <- data.frame(a = rep(1, 5), b = rep(2, 5))
-  expect_warning(zr <- ggreliability(z, c("a", "b"), stats = TRUE), "not estimable")
+  expect_warning(expect_warning(zr <- ggreliability(z, c("a", "b"), stats = TRUE),
+    "item-rest correlation not estimable"), "alpha not estimable")
   expect_match(zr$patches$annotation$subtitle, "not estimable", fixed = TRUE)
   expect_no_match(zr$patches$annotation$subtitle, "NaN|NA|Inf")
-  expect_warning(ze <- run_recipe(recipe_reliability("z", c("a", "b"), stats = TRUE, name = "r"), z = z), "not estimable")
+  expect_warning(expect_warning(ze <- run_recipe(recipe_reliability("z", c("a", "b"), stats = TRUE, name = "r"), z = z),
+    "item-rest correlation not estimable"), "alpha not estimable")
   expect_identical(zr$patches$annotation$subtitle, ze$r_plot$patches$annotation$subtitle)
 })
 

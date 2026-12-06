@@ -46,6 +46,11 @@ Raincloud consistency (`ggbetweenrain()`, `ggwithinrain()`, their `grouped_*` ve
   p-values already were; `ggcorrmat()` cells too (`-.87`, `.10`). Cohen's d, Hedges' g, xi, t, F,
   BF and n keep it. The recipes write the same text, and their Bayes captions now go through
   `figure_apa_p()` as the plots' captions do. `options(BetterGG.apa = FALSE)` switches it off.
+  Also the uncorrected (jamovi) Cramer's V subtitle of the bar and pie recipes. A value shown
+  as zero has no sign (`.00`, never `-.00`) in subtitles, captions, correlation cells and the
+  reliability figure's item-rest r and alpha. A confidence interval ending at 1 is called
+  one-sided only for eta/omega/epsilon squared, Cramer's V, phi, Tschuprow, Fei, Pearson's C
+  and Kendall's W (not Cohen's f or w, whose one-sided intervals end above 1).
 - Grouped `ggbetweenstats()`/`ggwithinstats()`: the last panel now gets its letters
   (`pairwise.display = "letters"`) and the Games-Howell note too (before, only the other panels).
 - The fixed-decimal rewrite leaves p-values to `apa_p()` (one it could not verify stays as shown),

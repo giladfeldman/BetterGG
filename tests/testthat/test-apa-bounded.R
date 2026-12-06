@@ -136,3 +136,49 @@ test_that("grouped ggbetweenstats: every panel gets letters and the Games-Howell
     expect_match(lab_text(p$scales$get_scales("y")$secondary.axis$name), "already family-wise", fixed = TRUE)
   }
 })
+
+test_that("a bounded value shown as zero has no sign, in subtitles and recipes alike (-0.00 -> .00)", {
+  lab <- quote(list(widehat(italic(r))["Pearson"] == "-0.00", CI["95%"] ~ "[" * "-0.00", "0.35" * "]"))
+  src <- data.frame(estimate = -0.001, conf.low = -0.002, conf.high = 0.35, effectsize = "Pearson correlation")
+  want <- quote(list(widehat(italic(r))["Pearson"] == ".00", CI["95%"] ~ "[" * ".00", ".35" * "]"))
+  expect_identical(BetterGG:::.bounded_no_zero(lab, src), want)
+  e <- new.env(); eval(parse(text = BetterGG:::.apa_p_helper_code()), e)
+  expect_identical(e$figure_apa_p(lab, NULL, src), want)
+  # a real negative keeps its sign
+  expect_identical(BetterGG:::.no_leading_zero("-0.04"), "-.04")
+})
+
+test_that("the recipe names a one-sided interval once, also for a factor effectsize column", {
+  lab <- quote(list(widehat(omega["p"]^2) == "0.05", CI["95%"] ~ "[" * "0.01", "1.00" * "]"))
+  src <- data.frame(estimate = 0.05, conf.low = 0.01, conf.high = 1, effectsize = factor("Omega2 (partial)"))
+  e <- new.env(); eval(parse(text = BetterGG:::.apa_p_helper_code()), e)
+  once <- e$figure_apa_p(lab, NULL, src)
+  expect_identical(e$figure_apa_p(once, NULL, src), once)
+  expect_identical(once, quote(list(widehat(omega["p"]^2) == ".05", CI["95%, one-sided"] ~ "[" * ".01", "1.00" * "]")))
+})
+
+test_that("Cohen's w and f are never called one-sided (their one-sided intervals end above 1)", {
+  for (es in c("Cohen's w", "Cohen's f")) {
+    expect_false(BetterGG:::.one_sided_ci(data.frame(conf.high = 1, effectsize = es)))
+  }
+  expect_true(BetterGG:::.one_sided_ci(data.frame(conf.high = 1, effectsize = "Cramers_v")))
+})
+
+test_that("reliability item-rest r never shows -.00 (figure and recipe)", {
+  set.seed(97)
+  d <- data.frame(a = sample(1:5, 30, TRUE), b = sample(1:5, 30, TRUE), c = sample(1:5, 30, TRUE))
+  rest_b <- stats::cor(d$b, d$a + d$c)
+  expect_true(rest_b < 0 && rest_b > -0.005) # the data really give a tiny negative r
+  labels_of <- function(p) {
+    plots <- c(list(p), if (inherits(p, "patchwork")) p$patches$plots)
+    unlist(lapply(plots, function(q) c(as.character(q$data$label),
+      unlist(lapply(q$layers, function(l) if (is.data.frame(l$data)) as.character(l$data$label))))))
+  }
+  real <- suppressWarnings(ggreliability(d, c("a", "b", "c"), stats = TRUE))
+  shown <- labels_of(real)
+  expect_true(".00" %in% shown)
+  expect_false(any(grepl("^-[.]?0*[.]?0+$", shown)))
+  e <- new.env(); assign("d", d, e)
+  suppressWarnings(eval(parse(text = recipe_reliability("d", c("a", "b", "c"), stats = TRUE, name = "r")), e))
+  expect_identical(sort(as.character(e$r_correlations$label)), sort(c(".03", ".00", ".11")))
+})

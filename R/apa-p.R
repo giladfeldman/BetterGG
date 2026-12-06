@@ -264,7 +264,9 @@ apa_p <- function(plot, digits = 3L) {
 # sizes that 'effectsize' estimates one-sided by default (bounded below by 0:
 # variance explained and association strength); a correlation of 1 has a
 # two-sided interval [1, 1].
-.one_sided_pattern <- "eta2|omega2|epsilon2|cohen's f|cramer's v|phi|tschuprow|cohen's w|fei|pearson's c|kendall's w"
+# (Cohen's f and w are left out: their one-sided intervals end at Inf, so an
+# upper bound of exactly 1 is a two-sided interval.)
+.one_sided_pattern <- "eta2|omega2|epsilon2|cramer'?s[ _]v|phi|tschuprow|fei|pearson's c|kendall's w"
 
 .one_sided_ci <- function(src) {
   is.data.frame(src) && nrow(src) > 0L && all(c("conf.high", "effectsize") %in% names(src)) &&
@@ -293,7 +295,8 @@ apa_p <- function(plot, digits = 3L) {
 }
 
 .no_leading_zero <- function(x) {
-  if (is.character(x) && length(x) == 1L) sub("^(-?)0[.]", "\\1.", x) else x
+  # a value shown as zero has no sign (-0.00 -> .00)
+  if (is.character(x) && length(x) == 1L) sub("^(-?)0[.]", "\\1.", sub("^-(0[.]0*)$", "\\1", x)) else x
 }
 
 .bounded_no_zero <- function(lab, src) {

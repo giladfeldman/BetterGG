@@ -555,7 +555,7 @@ recipe_piestats <- function(data, x, y = NULL, name = "plot", counts = NULL, sta
       "  list(chi[\"Pearson\"]^2 * \"(\" * df * \")\" == chi2, italic(p) == p_value, italic(\"V\")[\"Cramer\"] == v, italic(\"n\")[\"obs\"] == n),",
       "  list(df = {name}_test$df[[1]], chi2 = formatC({name}_test$statistic[[1]], format = \"f\", digits = 2),",
       "    p_value = formatC({name}_test$p.value[[1]], format = \"f\", digits = 3),",
-      "    v = formatC({name}_v, format = \"f\", digits = 2),",
+      "    v = sub(\"^0[.]\", \".\", formatC({name}_v, format = \"f\", digits = 2)), # bounded: no leading zero",
       "    n = prettyNum({name}_test$n.obs[[1]], big.mark = \",\"))), {name}_test$p.value[[1]])",
       sep = "\n")), v)))
   }

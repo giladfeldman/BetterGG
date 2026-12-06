@@ -6,7 +6,7 @@ expected <- c("apa-bounded", "apa-p", "defaults", "rain-layout", "raincloud", "r
 missing <- setdiff(expected, unique(checks$context))
 cat("Checks:", sum(checks$nb), "failures:", sum(checks$failed),
     "errors:", sum(checks$error), "skips:", sum(checks$skipped), "\n")
-if (sum(checks$nb) < 1070L || length(missing) || any(checks$failed > 0) ||
+if (sum(checks$nb) < 1091L || length(missing) || any(checks$failed > 0) ||
     any(checks$error) || any(checks$skipped)) {
   if (length(missing)) cat("Missing contexts:", paste(missing, collapse = ", "), "\n")
   stop("BetterGG validation failed; do not lower the test floor.")

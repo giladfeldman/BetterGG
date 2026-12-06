@@ -59,7 +59,7 @@ ggreliability <- function(data, items, reverse = NULL, stats = FALSE, title = NU
   }
   correlations <- data.frame(item = factor(labels, levels = rev(labels)), r = unname(rest))
   correlations$label <- ifelse(is.na(correlations$r), "not estimable",
-    sub("^(-?)0[.]", "\\1.", formatC(correlations$r, format = "f", digits = 2)))
+    sub("^(-?)0[.]", "\\1.", sub("^-(0[.]0*)$", "\\1", formatC(correlations$r, format = "f", digits = 2))))
   correlations$label_x <- ifelse(is.na(correlations$r), 0, correlations$r)
   correlations$label_hjust <- ifelse(is.na(correlations$r), 0, 0.5) # "not estimable" runs right from 0
 
@@ -98,7 +98,7 @@ ggreliability <- function(data, items, reverse = NULL, stats = FALSE, title = NU
     ggplot2::theme(axis.text.y = ggplot2::element_blank())
   subtitle <- if (isTRUE(stats)) {
     paste0("Cronbach's \u03b1 = ", if (is.na(alpha)) "not estimable" else
-      sub("^(-?)0[.]", "\\1.", formatC(alpha, format = "f", digits = 2)),
+      sub("^(-?)0[.]", "\\1.", sub("^-(0[.]0*)$", "\\1", formatC(alpha, format = "f", digits = 2))),
       " (k = ", k, " items, n = ", nrow(d), ")")
   }
   out <- patchwork::wrap_plots(responses, rest_plot, widths = c(2, 1)) +
@@ -165,7 +165,7 @@ recipe_reliability <- function(data, items, reverse = NULL, name = "plot", stats
     "}",
     "{name}_correlations <- data.frame(item = factor({name}_labels, levels = rev({name}_labels)), r = unname({name}_rest))",
     "{name}_correlations$label <- ifelse(is.na({name}_correlations$r), \"not estimable\",",
-    "  sub(\"^(-?)0[.]\", \"\\\\1.\", formatC({name}_correlations$r, format = \"f\", digits = 2)))",
+    "  sub(\"^(-?)0[.]\", \"\\\\1.\", sub(\"^-(0[.]0*)$\", \"\\\\1\", formatC({name}_correlations$r, format = \"f\", digits = 2))))",
     "{name}_correlations$label_x <- ifelse(is.na({name}_correlations$r), 0, {name}_correlations$r)",
     "{name}_correlations$label_hjust <- ifelse(is.na({name}_correlations$r), 0, 0.5) # \"not estimable\" runs right from 0",
     "",
@@ -213,7 +213,7 @@ recipe_reliability <- function(data, items, reverse = NULL, name = "plot", stats
     title = if (is.null(title)) "NULL" else .lit(title),
     subtitle = if (isTRUE(stats)) .fill(paste0("paste0(\"Cronbach's \\u03b1 = \",\n",
       "    if (is.na({name}_alpha)) \"not estimable\" else\n",
-      "      sub(\"^(-?)0[.]\", \"\\\\1.\", formatC({name}_alpha, format = \"f\", digits = 2)),\n",
+      "      sub(\"^(-?)0[.]\", \"\\\\1.\", sub(\"^-(0[.]0*)$\", \"\\\\1\", formatC({name}_alpha, format = \"f\", digits = 2))),\n",
       "    \" (k = \", {name}_k, \" items, n = \", nrow({name}_data), \")\")"), name = name) else "NULL")
   .with_setup(code, setup, FALSE)
 }

@@ -51,6 +51,21 @@ Raincloud consistency (`ggbetweenrain()`, `ggwithinrain()`, their `grouped_*` ve
   reliability figure's item-rest r and alpha. A confidence interval ending at 1 is called
   one-sided only for eta/omega/epsilon squared, Cramer's V, phi, Tschuprow, Fei, Pearson's C
   and Kendall's W (not Cohen's f or w, whose one-sided intervals end above 1).
+  The axis of item-rest correlations (`ggreliability()`) and the colour legend of `ggcorrmat()`
+  read `0, .5, 1` and `-1, -.5, 0, .5, 1`, and the `ggcorrmat()` note reads
+  "non-significant at p < .05" (figures and recipes; `p < .0001`, never `1e-04`). The note of the
+  letter display reads "Same letter: p >= .05".
+- A nonzero value is never shown as zero: F and partial eta squared (factorial figures), Cronbach's
+  alpha, the uncorrected Cramer's V, the group means labelled on between-group, raincloud and
+  histogram figures, and the regression estimates, test statistics and per-bar chi-squared values
+  of the coefficient and bar recipes get three decimals (or two significant digits) where two
+  would print 0.00, as subtitles already did. Figure labels that 'ggstatsplot' writes in
+  scientific notation (a coefficient of `2.45e-03`, a mean of `1.00e-03`) now get fixed decimals
+  (`0.002`, `0.001`), as their recipes write them. An effect size or bound a hand-made label
+  rounds to `0.00` is widened from its exact value; an exact zero has no sign. A share below
+  0.5% in `ggfreqbars()`/`ggproportion()` (and their recipes) reads `<1%`, not `0%`, and a
+  weighted n below .005 is shown with two significant digits, not as 0.
+  Correlation-matrix cells and item-rest r labels keep two decimals, as in an APA table.
 - Grouped `ggbetweenstats()`/`ggwithinstats()`: the last panel now gets its letters
   (`pairwise.display = "letters"`) and the Games-Howell note too (before, only the other panels).
 - The fixed-decimal rewrite leaves p-values to `apa_p()` (one it could not verify stays as shown),

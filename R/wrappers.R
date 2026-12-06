@@ -166,6 +166,10 @@
   one(plot)
 }
 
+# Axis and legend labels of a correlation scale, APA style: no zero before the
+# point (-1, -.5, 0, .5, 1).
+.axis_no_zero <- function(x) sub("^(-?)0[.]", "\\1.", as.character(x))
+
 # ggcorrmat() writes each coefficient as a rounded number (-0.87, 0.1): APA
 # style drops the zero before the point of a correlation and keeps the
 # decimals (-.87, .10).
@@ -189,6 +193,14 @@
     text_value <- sub("^-(0[.]0*)$", "\\1", text_value) # a value rounding to 0 has no sign
     l$aes_params$label <- ifelse(is.na(value), "", sub("^(-?)0[.]", "\\1.", text_value))
     p$layers[[text]] <- l
+    # the colour legend is on the same correlation scale: -1, -.5, 0, .5, 1
+    fill <- which(vapply(p$scales$scales, function(s) "fill" %in% s$aesthetics, logical(1)))
+    if (length(fill) == 1L) {
+      p$scales <- p$scales$clone() # scales are shared by reference with the original plot
+      s <- p$scales$scales[[fill]]$clone()
+      s$labels <- .axis_no_zero
+      p$scales$scales[[fill]] <- s
+    }
     p
   }
   if (inherits(plot, "patchwork")) plot$patches$plots <- lapply(plot$patches$plots, one)

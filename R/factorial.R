@@ -174,8 +174,8 @@ ggfactorialrain <- function(data, x, y, colour = NULL, facet = NULL, covariates 
     paste(if (f$op == "==") "=" else f$op, f$value)
   }, character(1))
   df2 <- ifelse(abs(tests$df2 - round(tests$df2)) < 1e-8, format(round(tests$df2)), formatC(tests$df2, format = "f", digits = 2))
-  paste0(term, ": F(", tests$df1, ", ", df2, ") = ", formatC(tests$F.ratio, format = "f", digits = 2),
-    ", p ", p, ", \u03b7p\u00b2 = ", sub("^0[.]", ".", formatC(eta, format = "f", digits = 2)),
+  paste0(term, ": F(", tests$df1, ", ", df2, ") = ", .apa_decimals(tests$F.ratio),
+    ", p ", p, ", \u03b7p\u00b2 = ", .apa_decimals(eta, bounded = TRUE),
     collapse = "\n")
 }
 

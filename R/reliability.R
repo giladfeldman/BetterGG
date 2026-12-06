@@ -90,7 +90,8 @@ ggreliability <- function(data, items, reverse = NULL, stats = FALSE, title = NU
     ggplot2::geom_point(size = 3, colour = "black", na.rm = TRUE) +
     ggplot2::geom_text(ggplot2::aes(x = .data$label_x, label = .data$label, hjust = .data$label_hjust),
       nudge_y = 0.3, size = 3) +
-    ggplot2::scale_x_continuous(limits = c(min(0, correlations$r, na.rm = TRUE), 1), breaks = c(0, 0.5, 1)) +
+    ggplot2::scale_x_continuous(limits = c(min(0, correlations$r, na.rm = TRUE), 1), breaks = c(0, 0.5, 1),
+      labels = .axis_no_zero) +
     # labels near the panel edge (a negative r, "not estimable") are drawn, not cut off
     ggplot2::coord_cartesian(clip = "off") +
     ggplot2::labs(x = "item-rest correlation", y = NULL) +
@@ -98,7 +99,7 @@ ggreliability <- function(data, items, reverse = NULL, stats = FALSE, title = NU
     ggplot2::theme(axis.text.y = ggplot2::element_blank())
   subtitle <- if (isTRUE(stats)) {
     paste0("Cronbach's \u03b1 = ", if (is.na(alpha)) "not estimable" else
-      sub("^(-?)0[.]", "\\1.", sub("^-(0[.]0*)$", "\\1", formatC(alpha, format = "f", digits = 2))),
+      .apa_decimals(alpha, bounded = TRUE),
       " (k = ", k, " items, n = ", nrow(d), ")")
   }
   out <- patchwork::wrap_plots(responses, rest_plot, widths = c(2, 1)) +
@@ -201,7 +202,8 @@ recipe_reliability <- function(data, items, reverse = NULL, name = "plot", stats
     "  ggplot2::geom_point(size = 3, colour = \"black\", na.rm = TRUE) +",
     "  ggplot2::geom_text(ggplot2::aes(x = label_x, label = label, hjust = label_hjust), nudge_y = 0.3, size = 3,",
     "    family = figure_font) +",
-    "  ggplot2::scale_x_continuous(limits = c(min(0, {name}_correlations$r, na.rm = TRUE), 1), breaks = c(0, 0.5, 1)) +",
+    "  ggplot2::scale_x_continuous(limits = c(min(0, {name}_correlations$r, na.rm = TRUE), 1), breaks = c(0, 0.5, 1),",
+    "    labels = function(x) sub(\"^(-?)0[.]\", \"\\\\1.\", as.character(x))) + # r: 0, .5, 1",
     "  # labels near the panel edge (a negative r, \"not estimable\") are drawn, not cut off",
     "  ggplot2::coord_cartesian(clip = \"off\") +",
     "  ggplot2::labs(x = \"item-rest correlation\", y = NULL) +",
@@ -212,8 +214,8 @@ recipe_reliability <- function(data, items, reverse = NULL, name = "plot", stats
     sep = "\n"), name = name, data = data, items = .vec(items), reverse = .vec(reverse),
     title = if (is.null(title)) "NULL" else .lit(title),
     subtitle = if (isTRUE(stats)) .fill(paste0("paste0(\"Cronbach's \\u03b1 = \",\n",
-      "    if (is.na({name}_alpha)) \"not estimable\" else\n",
-      "      sub(\"^(-?)0[.]\", \"\\\\1.\", sub(\"^-(0[.]0*)$\", \"\\\\1\", formatC({name}_alpha, format = \"f\", digits = 2))),\n",
+      "    if (is.na({name}_alpha)) \"not estimable\" else figure_decimals({name}_alpha),\n",
       "    \" (k = \", {name}_k, \" items, n = \", nrow({name}_data), \")\")"), name = name) else "NULL")
+  if (isTRUE(stats)) code <- .code(.apa_decimals_code("figure_decimals"), "", code)
   .with_setup(code, setup, FALSE)
 }

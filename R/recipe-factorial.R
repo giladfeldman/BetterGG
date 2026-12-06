@@ -128,12 +128,14 @@ recipe_factorialrain <- function(data, x, y, colour = NULL, facet = NULL, covari
     "{name}_df2 <- ifelse(abs({name}_tests$df2 - round({name}_tests$df2)) < 1e-8, format(round({name}_tests$df2)),",
     "  formatC({name}_tests$df2, format = \"f\", digits = 2))",
     "{name}_subtitle <- paste0(gsub(\":\", \" \\u00d7 \", {name}_tests[[\"model term\"]], fixed = TRUE),",
-    "  \": F(\", {name}_tests$df1, \", \", {name}_df2, \") = \", formatC({name}_tests$F.ratio, format = \"f\", digits = 2),",
-    "  \", p \", {name}_p, \", \\u03b7p\\u00b2 = \", sub(\"^0[.]\", \".\", formatC({name}_eta, format = \"f\", digits = 2)),",
+    "  \": F(\", {name}_tests$df1, \", \", {name}_df2, \") = \", figure_number({name}_tests$F.ratio),",
+    "  \", p \", {name}_p, \", \\u03b7p\\u00b2 = \", figure_decimals({name}_eta),",
     "  collapse = \"\\n\")",
     sep = "\n"), name = name, model = model_name) else NULL
+  if (!is.null(stats_code)) stats_code <- .code(.apa_decimals_code("figure_decimals"),
+    .apa_decimals_code("figure_number", bounded = FALSE), "", stats_code)
 
-  G <- .fill(".data[[{gs}]]", gs = v$gs)
+  G <-.fill(".data[[{gs}]]", gs = v$gs)
   layers <- c(
     .fill("ggplot2::ggplot({name}_data, ggplot2::aes(x = x_position, y = .data[[{ys}]]))", name = name, ys = v$ys),
     "  # cloud: the distribution of each cell (half density)",

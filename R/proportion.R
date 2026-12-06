@@ -96,13 +96,15 @@ recipe_proportion <- function(data, x, group = NULL, name = "plot", weights = NU
     "  data.frame(level = level, n = n, proportion = p, lower = max(0, centre - half), upper = min(1, centre + half))",
     "}))",
     "{name}_summary$level <- factor({name}_summary$level, levels = levels({name}_group))",
-    "{name}_summary$label <- paste0(round(100 * {name}_summary$proportion), \"%\")",
+    "# a share below 0.5% is not shown as 0%",
+    "{name}_summary$label <- ifelse({name}_summary$proportion > 0 & {name}_summary$proportion < 0.005, \"<1%\",",
+    "  paste0(round(100 * {name}_summary$proportion), \"%\"))",
     "# The groups also sit in a column named after their variable, so code that renames",
     "# a variable's categories on a finished figure finds them.",
     "{name}_summary[[{gs}]] <- {name}_summary$level",
     "# Group labels (wrapped at {ww} characters) with the number of cases, in group order",
     "{name}_wrap <- {wrap}",
-    "{name}_n_text <- prettyNum(round({name}_summary$n, 2), big.mark = \",\")"),
+    "{name}_n_text <- prettyNum(ifelse({name}_summary$n > 0 & round({name}_summary$n, 2) == 0, signif({name}_summary$n, 2), round({name}_summary$n, 2)), big.mark = \",\")"),
     collapse = "\n")), v))
   layers <- c(
     .fill("ggplot2::ggplot({name}_summary, ggplot2::aes(x = .data[[{gs}]], y = proportion))", name = name, gs = v$gs),

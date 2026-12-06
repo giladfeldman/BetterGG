@@ -83,9 +83,9 @@ recipe_betweenrain <- function(data, x, y, name = "plot", type = "parametric", s
       "{name}_summary$upper <- {means}$upper.CL[{name}_match]",
       sep = "\n"), name = name, means = means, xs = .lit(x), X = gsub("\"", "", x), centre = centre))
   }
-  prep <- .code(prep, .fill(paste(
+  prep <- .code(prep, .apa_decimals_code("figure_number", bounded = FALSE), .fill(paste(
     "{name}_summary$label <- paste0(\"list(widehat(mu)[{word}]=='\",",
-    "  formatC({name}_summary$value, format = \"f\", digits = 2), \"')\")",
+    "  figure_number({name}_summary$value), \"')\")",
     "{name}_summary$axis_label <- paste0({name}_summary$level, \"\\n(n = \",",
     "  prettyNum({name}_summary$n, big.mark = \",\"), \")\")",
     sep = "\n"), name = name, word = label_word))
@@ -281,6 +281,7 @@ recipe_withinrain <- function(data, x, y, subject, name = "plot", type = "parame
     "  ((({name}_index * 0.618034) %% 1) - 0.5) / 6",
     "",
     "# 2. Condition sizes and the condition {centre} shown as a labelled point.",
+    .apa_decimals_code("figure_number", bounded = FALSE),
     "{name}_groups <- split({name}_data[[{ys}]], {name}_data[[{xs}]])",
     "{name}_summary <- data.frame(",
     "  level = factor(names({name}_groups), levels = {name}_levels),",
@@ -288,7 +289,7 @@ recipe_withinrain <- function(data, x, y, subject, name = "plot", type = "parame
     "  n = lengths({name}_groups)",
     ")",
     "{name}_summary$label <- paste0(\"list(widehat(mu)[{centre}]=='\",",
-    "  formatC({name}_summary$value, format = \"f\", digits = 2), \"')\")",
+    "  figure_number({name}_summary$value), \"')\")",
     "{name}_summary$axis_label <- paste0({name}_summary$level, \"\n(n = \",",
     "  prettyNum({name}_summary$n, big.mark = \",\"), \")\")",
     sep = "\n")), v))

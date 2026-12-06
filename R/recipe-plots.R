@@ -51,13 +51,14 @@ recipe_histostats <- function(data, x, name = "plot", type = "parametric", stats
     if (!is.null(weights)) "if (any({name}_data[[{ws}]] < 0)) stop(\"BetterGG: weights must not be negative.\")",
     if (!is.null(weights)) "if (sum({name}_data[[{ws}]]) <= 0) stop(\"BetterGG: there are no weighted cases.\")",
     sep = "\n")), v))
+  prep <- .code(prep, .apa_decimals_code("figure_number", bounded = FALSE))
   if (is.null(facet)) {
     prep <- .code(prep, do.call(.fill, c(list(paste(
       "# The {centre} drawn as a dashed line and labelled on the top axis.",
       "values <- {name}_data[[{xs}]]",
       if (!is.null(weights)) "weights <- {name}_data[[{ws}]]",
       "{name}_centre <- {centre_fun}",
-      "{name}_centre_label <- paste0(\"list(widehat(mu)[{centre}]=='\", formatC({name}_centre, format = \"f\", digits = 2), \"')\")",
+      "{name}_centre_label <- paste0(\"list(widehat(mu)[{centre}]=='\", figure_number({name}_centre), \"')\")",
       sep = "\n")), v)))
   } else {
     prep <- .code(prep, .fill(paste(
@@ -69,7 +70,7 @@ recipe_histostats <- function(data, x, name = "plot", type = "parametric", stats
       "  data.frame(level = part[[{fs}]][1], value = {centre_fun})",
       "}))",
       "names({name}_centres)[1] <- {fs}",
-      "{name}_centres$label <- paste0(\"list(widehat(mu)[{centre}]=='\", formatC({name}_centres$value, format = \"f\", digits = 2), \"')\")",
+      "{name}_centres$label <- paste0(\"list(widehat(mu)[{centre}]=='\", figure_number({name}_centres$value), \"')\")",
       "# each label beside its line, on the side with more room, so it stays inside the panel",
       "{name}_centres$hjust <- ifelse({name}_centres$value < mean(range({name}_data[[{xs}]])), -0.05, 1.05)",
       sep = "\n"), name = name, fs = .lit(facet), xs = v$xs, ws = v$ws, centre = centre, centre_fun = centre_fun))
@@ -274,9 +275,10 @@ recipe_corrmat <- function(data, vars, name = "plot", type = "parametric", p.adj
     "    colour = \"black\",",
     "    size = 4, fontface = \"plain\", family = figure_font) +",
     "  ggplot2::scale_fill_gradient2(low = \"#EA4335\", mid = \"white\", high = \"#4285F4\", midpoint = 0,",
-    "    limits = c(-1, 1), space = \"Lab\", na.value = \"grey85\", name = {name}_legend) +",
+    "    limits = c(-1, 1), space = \"Lab\", na.value = \"grey85\", name = {name}_legend,",
+    "    labels = function(x) sub(\"^(-?)0[.]\", \"\\\\1.\", as.character(x))) + # r: -1, -.5, 0, .5, 1",
     "  ggplot2::labs(x = NULL, y = NULL, title = {title}, subtitle = NULL,",
-    "    caption = quote(atop(displaystyle(NULL), expr = bold(\"X\") ~ \"= non-significant at\" ~ ({p_label} ~ \"< \" ~ {sig})))) +",
+    "    caption = quote(atop(displaystyle(NULL), expr = bold(\"X\") ~ \"= non-significant at\" ~ ({p_label} ~ \"< \" ~ {sig_label})))) +",
     "  theme_figure() +",
     "  ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, vjust = 1, size = 12, hjust = 1),",
     "    axis.text.y = ggplot2::element_text(size = 12), panel.grid.major = ggplot2::element_blank(),",
@@ -288,7 +290,7 @@ recipe_corrmat <- function(data, vars, name = "plot", type = "parametric", p.adj
     partial_note = if (length(controls)) paste0(" controlling for ", paste(controls, collapse = ", ")) else "",
     method_word = switch(method, pearson = "Pearson's r", spearman = "Spearman's rho", kendall = "Kendall's tau-b"),
     method_title = switch(method, pearson = "Pearson", spearman = "Spearman", kendall = "Kendall"),
-    adj = p.adjust.method, padj = .lit(p.adjust.method), sig = .num(sig.level),
+    adj = p.adjust.method, padj = .lit(p.adjust.method), sig = .num(sig.level), sig_label = .lit(sub("^0[.]", ".", format(sig.level, scientific = FALSE))),
     title = if (is.null(title)) "NULL" else .lit(title), p_label = p_label)
   .with_setup(code, setup, FALSE)
 }
@@ -509,7 +511,7 @@ recipe_piestats <- function(data, x, y = NULL, name = "plot", counts = NULL, sta
       "# Group sizes, shown under the bars",
       "{name}_sizes <- {sizes}",
       "names({name}_sizes)[seq_len({nby})] <- {byv}",
-      "{name}_sizes$N <- paste0(\"(n = \", prettyNum(round({name}_sizes$counts, 2), big.mark = \",\"), \")\")",
+      "{name}_sizes$N <- paste0(\"(n = \", prettyNum(ifelse({name}_sizes$counts > 0 & round({name}_sizes$counts, 2) == 0, signif({name}_sizes$counts, 2), round({name}_sizes$counts, 2)), big.mark = \",\"), \")\")",
       "{name}_sizes <- {name}_sizes[order({name}_sizes[[{ys}]], decreasing = TRUE), ]",
       sep = "\n"), name = name, ys = v$ys, group = group, sizes = cross(by), nby = as.character(length(by)),
       byv = .vec(by), order = paste(paste0(name, "_cells[[", .lit(c(by, x)), "]]"), collapse = ", ")))
@@ -545,7 +547,7 @@ recipe_piestats <- function(data, x, y = NULL, name = "plot", counts = NULL, sta
     sep = "\n")), c(v, what = if (two_way) "test of association" else "goodness of fit",
     y_arg = if (two_way) paste0(", y = ", v$Y) else "")))
   if (two_way && !isTRUE(paired) && isTRUE(uncorrected_v) && identical(type, "parametric")) {
-    code <- .code(code, do.call(.fill, c(list(paste(
+    code <- .code(code, .apa_decimals_code("figure_decimals"), .apa_decimals_code("figure_number", bounded = FALSE), do.call(.fill, c(list(paste(
       "# Cramer's V as jamovi reports it, without the bias correction statsExpressions applies:",
       "# sqrt(chi-squared / (n * (k - 1))) from the same test, k the smaller number of categories",
       "# (jamovi gives no interval for it).",
@@ -553,14 +555,14 @@ recipe_piestats <- function(data, x, y = NULL, name = "plot", counts = NULL, sta
       "{name}_v <- sqrt({name}_test$statistic[[1]] / ({name}_test$n.obs[[1]] * ({name}_k - 1)))",
       "{name}_subtitle <- figure_apa_p(substitute(",
       "  list(chi[\"Pearson\"]^2 * \"(\" * df * \")\" == chi2, italic(p) == p_value, italic(\"V\")[\"Cramer\"] == v, italic(\"n\")[\"obs\"] == n),",
-      "  list(df = {name}_test$df[[1]], chi2 = formatC({name}_test$statistic[[1]], format = \"f\", digits = 2),",
+      "  list(df = {name}_test$df[[1]], chi2 = figure_number({name}_test$statistic[[1]]),",
       "    p_value = formatC({name}_test$p.value[[1]], format = \"f\", digits = 3),",
-      "    v = sub(\"^0[.]\", \".\", formatC({name}_v, format = \"f\", digits = 2)), # bounded: no leading zero",
+      "    v = figure_decimals({name}_v), # bounded: no leading zero",
       "    n = prettyNum({name}_test$n.obs[[1]], big.mark = \",\"))), {name}_test$p.value[[1]])",
       sep = "\n")), v)))
   }
   if (two_way) {
-    code <- .code(code, do.call(.fill, c(list(paste(
+    code <- .code(code, .apa_decimals_code("figure_number", bounded = FALSE), do.call(.fill, c(list(paste(
       "# Goodness-of-fit test of the categories within each bar",
       "{name}_bar_tests <- do.call(rbind, lapply(levels({name}_data[[{ys}]]), function(level) {",
       "  part <- {name}_data[{name}_data[[{ys}]] == level, , drop = FALSE]",
@@ -576,7 +578,7 @@ recipe_piestats <- function(data, x, y = NULL, name = "plot", counts = NULL, sta
       "{name}_bar_tests$p_label <- vapply({name}_bar_tests$p, function(p) paste(deparse(",
       "  figure_apa_p(paste0(\"list(~italic(p)=='\", formatC(p, format = \"f\", digits = 2), \"')\"), p)), collapse = \"\"), character(1))",
       "{name}_bar_tests$test_label <- vapply(seq_len(nrow({name}_bar_tests)), function(i) paste(deparse(",
-      "  figure_apa_p(paste0(\"list(~chi['gof']^2~(\", {name}_bar_tests$df[i], \")==\", formatC({name}_bar_tests$statistic[i], format = \"f\", digits = 2),",
+      "  figure_apa_p(paste0(\"list(~chi['gof']^2~(\", {name}_bar_tests$df[i], \")==\", figure_number({name}_bar_tests$statistic[i]),",
       "    \", ~italic(p)=='\", formatC({name}_bar_tests$p[i], format = \"f\", digits = 2), \"', ~italic(n)=='\", {name}_bar_tests$n[i], \"')\"),",
       "    {name}_bar_tests$p[i])), collapse = \"\"), character(1))",
       "# A bar with a single category has no test: say so instead of printing p = NA",
@@ -675,15 +677,16 @@ recipe_coefstats <- function(model, name = "plot", table = NULL, ci = c("t", "wa
     "{name}_table$term <- factor({name}_table$term, levels = rev(unique({name}_table$term)))",
     sep = "\n"), name = name))
   stats_code <- if (isTRUE(stats)) .fill(paste(
+    .apa_decimals_code("figure_number", bounded = FALSE),
     "# Labels: estimate, test statistic and APA p-value of each coefficient.",
     "{name}_table$label <- vapply(seq_len(nrow({name}_table)), function(i) {",
     "  row <- {name}_table[i, ]",
     "  stat <- if (is.na(row$df.error)) {",
-    "    paste0(\"italic(z)=='\", formatC(row$statistic, format = \"f\", digits = 2), \"'\")",
+    "    paste0(\"italic(z)=='\", figure_number(row$statistic), \"'\")",
     "  } else {",
-    "    paste0(\"italic(t)('\", row$df.error, \"')=='\", formatC(row$statistic, format = \"f\", digits = 2), \"'\")",
+    "    paste0(\"italic(t)('\", row$df.error, \"')=='\", figure_number(row$statistic), \"'\")",
     "  }",
-    "  label <- paste0(\"list(widehat(italic({symbol}))=='\", formatC(row$estimate, format = \"f\", digits = 2), \"', \",",
+    "  label <- paste0(\"list(widehat(italic({symbol}))=='\", figure_number(row$estimate), \"', \",",
     "    stat, \", italic(p)=='\", formatC(row$p.value, format = \"f\", digits = 3), \"')\")",
     "  paste(deparse(figure_apa_p(label, row$p.value), width.cutoff = 500L), collapse = \"\")",
     "}, character(1))",

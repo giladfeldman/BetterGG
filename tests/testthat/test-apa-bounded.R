@@ -143,7 +143,10 @@ test_that("a bounded value shown as zero has no sign, in subtitles and recipes a
   want <- quote(list(widehat(italic(r))["Pearson"] == ".00", CI["95%"] ~ "[" * ".00", ".35" * "]"))
   expect_identical(BetterGG:::.bounded_no_zero(lab, src), want)
   e <- new.env(); eval(parse(text = BetterGG:::.apa_p_helper_code()), e)
-  expect_identical(e$figure_apa_p(lab, NULL, src), want)
+  # the recipe also widens (exact values known); without them it strips the sign
+  expect_identical(e$figure_apa_p(lab, NULL, src),
+    quote(list(widehat(italic(r))["Pearson"] == "-.001", CI["95%"] ~ "[" * "-.002", ".35" * "]")))
+  expect_identical(e$figure_apa_p(lab, NULL, data.frame(effectsize = "Pearson correlation")), want)
   # a real negative keeps its sign
   expect_identical(BetterGG:::.no_leading_zero("-0.04"), "-.04")
 })
@@ -181,4 +184,201 @@ test_that("reliability item-rest r never shows -.00 (figure and recipe)", {
   e <- new.env(); assign("d", d, e)
   suppressWarnings(eval(parse(text = recipe_reliability("d", c("a", "b", "c"), stats = TRUE, name = "r")), e))
   expect_identical(sort(as.character(e$r_correlations$label)), sort(c(".03", ".00", ".11")))
+})
+
+test_that("a nonzero effect size or bound rounded to 0.00 gets more decimals (subtitle and recipe)", {
+  lab <- quote(list(widehat(italic(r))["Pearson"] == "0.00", CI["95%"] ~ "[" * "-0.06", "0.00" * "]"))
+  src <- data.frame(estimate = 0.0031, conf.low = -0.06, conf.high = -0.0004, effectsize = "Pearson correlation")
+  want <- quote(list(widehat(italic(r))["Pearson"] == ".003", CI["95%"] ~ "[" * "-.06", "-.0004" * "]"))
+  expect_identical(BetterGG:::.bounded_no_zero(BetterGG:::.widen_zero(lab, src), src), want)
+  e <- new.env(); eval(parse(text = BetterGG:::.apa_p_helper_code()), e)
+  expect_identical(e$figure_apa_p(lab, NULL, src), want)
+  # an unbounded effect size keeps its zero but also gets the decimals
+  lab_d <- quote(list(widehat(italic(d))["Cohen"] == "0.00", CI["95%"] ~ "[" * "-0.30", "0.31" * "]"))
+  src_d <- data.frame(estimate = 0.004, conf.low = -0.3, conf.high = 0.31, effectsize = "Cohen's d")
+  want_d <- quote(list(widehat(italic(d))["Cohen"] == "0.004", CI["95%"] ~ "[" * "-0.30", "0.31" * "]"))
+  expect_identical(BetterGG:::.widen_zero(lab_d, src_d), want_d)
+  expect_identical(e$figure_apa_p(lab_d, NULL, src_d), want_d)
+  # an exact zero, and a "0.00" that does not belong to the value, stay as shown
+  src0 <- data.frame(estimate = 0, conf.low = -0.06, conf.high = 0.02, effectsize = "Pearson correlation")
+  expect_identical(BetterGG:::.widen_zero(lab, src0)[[2]], lab[[2]])
+  src_far <- data.frame(estimate = 0.2, conf.low = -0.06, conf.high = 0.3, effectsize = "Pearson correlation")
+  expect_identical(BetterGG:::.widen_zero(lab, src_far), lab)
+})
+
+test_that("a real scatter plot with a tiny correlation shows it, and its recipe agrees", {
+  set.seed(11)
+  x <- rnorm(2000)
+  e0 <- stats::resid(stats::lm(rnorm(2000) ~ x))
+  d <- data.frame(x = x, y = e0 + 0.003 * x)
+  r <- stats::cor(d$x, d$y)
+  expect_true(r > 0 && r < 0.005)
+  real <- apa_p(ggstatsplot::ggscatterstats(d, x, y, marginal = FALSE))
+  shown <- paste(deparse(real$labels$subtitle), collapse = "")
+  expect_match(shown, paste0("\"", sub("^0", "", formatC(r, format = "f", digits = 3)), "\""), fixed = TRUE)
+  expect_false(grepl("== \".00\"", shown, fixed = TRUE))
+  env <- new.env(); assign("d", d, env)
+  eval(parse(text = recipe_scatterstats("d", "x", "y", stats = TRUE, name = "r")), env)
+  expect_identical(env$r_subtitle, real$labels$subtitle)
+})
+
+test_that("BetterGG's own numbers (eta_p2, alpha, uncorrected V) never show a nonzero value as zero", {
+  x <- c(0.0031, -0.0004, 0.00002, 0, 0.004999, 0.0049, 0.46, -0.87, 1, NA, Inf)
+  expect_identical(BetterGG:::.apa_decimals(x, bounded = TRUE),
+    c(".003", "-.0004", ".00002", ".00", ".005", ".005", ".46", "-.87", "1.00", "NA", "Inf"))
+  # the recipe's copy gives the same text for every value
+  e <- new.env(); eval(parse(text = BetterGG:::.apa_decimals_code("figure_decimals")), e)
+  expect_identical(e$figure_decimals(x), BetterGG:::.apa_decimals(x, bounded = TRUE))
+  # partial eta squared of a term with a tiny F
+  tests <- data.frame(`model term` = "a", df1 = 1, df2 = 500, F.ratio = 0.4, p.value = 0.53, check.names = FALSE)
+  expect_match(BetterGG:::.format_f_tests(tests), "ηp² = .001$")
+  # each recipe that prints one of these defines the function it calls
+  for (code in c(recipe_reliability("d", c("a", "b"), stats = TRUE, setup = FALSE),
+    recipe_barstats("d", "x", "y", stats = TRUE, cramers_v = "uncorrected", setup = FALSE))) {
+    expect_match(code, "figure_decimals <- function(x)", fixed = TRUE)
+  }
+})
+
+test_that("a tiny coefficient is shown in fixed decimals, never 2.45e-03 or 0.00, and the recipe agrees", {
+  set.seed(11)
+  x <- rnorm(2000); z <- rnorm(2000)
+  d <- data.frame(x = x, z = z, y = 0.003 * x + 0.5 * z + rnorm(2000))
+  m <- stats::lm(y ~ x + z, d)
+  b <- unname(stats::coef(m)["x"])
+  expect_true(b > 0 && b < 0.005) # the data really give a tiny coefficient
+  real <- ggcoefstats(m)
+  geoms <- vapply(real$layers, function(l) class(l$geom)[1], "")
+  shown <- vapply(real$layers[[which(geoms == "GeomLabelRepel")]]$data$expression,
+    function(e) paste(deparse(e), collapse = ""), "")
+  want <- formatC(b, format = "f", digits = 3)
+  expect_true(any(grepl(paste0("\"", want, "\""), shown, fixed = TRUE)))
+  expect_false(any(grepl("e-0", shown, fixed = TRUE)))
+  env <- new.env(); assign("m", m, env)
+  eval(parse(text = recipe_coefstats("m", stats = TRUE, name = "r")), env)
+  expect_true(any(grepl(paste0("'", want, "'|\"", want, "\""), env$r_table$label)))
+  expect_false(any(grepl("[\"']0[.]00[\"']", env$r_table$label)))
+})
+
+test_that("a bar's goodness-of-fit chi-squared below .005 is not shown as 0.00 (recipe)", {
+  d <- data.frame(a = factor(c(rep("p", 501), rep("q", 499), rep("p", 30), rep("q", 70))),
+    b = factor(c(rep("u", 1000), rep("v", 100))))
+  e <- new.env(); assign("d", d, e)
+  eval(parse(text = recipe_barstats("d", "a", "b", stats = TRUE)), e)
+  chi <- unname(stats::chisq.test(table(d$a[d$b == "u"]))$statistic)
+  expect_true(chi > 0 && chi < 0.005)
+  expect_match(e$plot_bar_tests$test_label[e$plot_bar_tests$b == "u"], formatC(chi, format = "f", digits = 3), fixed = TRUE)
+})
+
+test_that("a meta-analytic summary estimate keeps its leading zero (not a bounded statistic)", {
+  skip_if_not_installed("metafor")
+  d <- data.frame(term = paste("study", 1:8), estimate = c(0.12, 0.25, 0.08, 0.31, 0.15, 0.2, 0.05, 0.18),
+    std.error = c(0.05, 0.08, 0.06, 0.1, 0.04, 0.07, 0.05, 0.06))
+  p <- ggcoefstats(d, meta.analytic.effect = TRUE, bf.message = FALSE)
+  src <- ggstatsplot::extract_stats(p)$subtitle_data
+  expect_false(BetterGG:::.bounded_effect(src)) # "meta-analytic summary estimate"
+  shown <- paste(deparse(p$labels$subtitle, width.cutoff = 500L), collapse = "")
+  expect_match(shown, paste0("== \"", formatC(src$estimate, format = "f", digits = 2), "\""), fixed = TRUE)
+  expect_match(shown, "italic(p) <", fixed = TRUE)
+})
+
+test_that("correlation axes and legends drop the leading zero (reliability, corrmat; figure and recipe)", {
+  set.seed(97)
+  d <- data.frame(a = sample(1:5, 30, TRUE), b = sample(1:5, 30, TRUE), c = sample(1:5, 30, TRUE))
+  real <- suppressWarnings(ggreliability(d, c("a", "b", "c")))
+  rest <- real # the right-hand panel (item-rest r) is the last plot of the patchwork
+  axis_labels <- function(p) ggplot2::ggplot_build(p)$layout$panel_params[[1]]$x$get_labels()
+  expect_identical(axis_labels(rest), c("0", ".5", "1"))
+  e <- new.env(); assign("d", d, e)
+  suppressWarnings(eval(parse(text = recipe_reliability("d", c("a", "b", "c"), name = "r")), e))
+  expect_identical(axis_labels(e$r_rest_plot), c("0", ".5", "1"))
+  legend_labels <- function(p) {
+    b <- ggplot2::ggplot_build(p)
+    b$plot$scales$get_scales("fill")$get_labels()
+  }
+  cm <- ggcorrmat(mtcars[c("mpg", "wt", "hp")])
+  expect_identical(legend_labels(cm), c("-1", "-.5", "0", ".5", "1"))
+  e2 <- new.env(); assign("cars", mtcars[c("mpg", "wt", "hp")], e2)
+  eval(parse(text = recipe_corrmat("cars", c("mpg", "wt", "hp"), name = "r")), e2)
+  expect_identical(legend_labels(e2$r_plot), c("-1", "-.5", "0", ".5", "1"))
+  # the original ggstatsplot plot is not changed through shared scales
+  plain <- ggstatsplot::ggcorrmat(mtcars[c("mpg", "wt", "hp")])
+  expect_false(identical(legend_labels(plain), c("-1", "-.5", "0", ".5", "1")))
+})
+
+test_that("the correlation-matrix note gives the significance level without a leading zero (figure and recipe)", {
+  cars <- mtcars[c("mpg", "wt", "hp")]
+  for (sig in c(0.05, 0.01)) {
+    real <- lab_text(ggcorrmat(cars, sig.level = sig)$labels$caption)
+    want <- paste0("\"< \" ~ \"", sub("^0", "", format(sig)), "\"")
+    expect_match(real, want, fixed = TRUE)
+    e <- new.env(); assign("cars", cars, e)
+    eval(parse(text = recipe_corrmat("cars", c("mpg", "wt", "hp"), sig.level = sig, name = "r")), e)
+    expect_identical(lab_text(e$r_plot$labels$caption), real)
+  }
+})
+
+test_that("a tiny F, an exact signed zero and a small significance level follow the display rule", {
+  tests <- data.frame(`model term` = "a", df1 = 1, df2 = 500, F.ratio = 0.0004, p.value = 0.98, check.names = FALSE)
+  expect_match(BetterGG:::.format_f_tests(tests), "F(1, 500) = 0.0004,", fixed = TRUE)
+  e <- new.env(); eval(parse(text = BetterGG:::.apa_decimals_code("figure_number", bounded = FALSE)), e)
+  expect_identical(e$figure_number(c(0.0004, 12.345, -0.001)), BetterGG:::.apa_decimals(c(0.0004, 12.345, -0.001)))
+  expect_identical(e$figure_number(c(0.0004, 12.345, -0.001)), c("0.0004", "12.35", "-0.001"))
+  # an exact zero shown as "-0.00" loses the sign, for d as for r (figure and recipe)
+  lab <- quote(list(widehat(italic(d))["Cohen"] == "-0.00", CI["95%"] ~ "[" * "-0.30", "0.31" * "]"))
+  src <- data.frame(estimate = 0, conf.low = -0.3, conf.high = 0.31, effectsize = "Cohen's d")
+  want <- quote(list(widehat(italic(d))["Cohen"] == "0.00", CI["95%"] ~ "[" * "-0.30", "0.31" * "]"))
+  expect_identical(BetterGG:::.widen_zero(lab, src), want)
+  h <- new.env(); eval(parse(text = BetterGG:::.apa_p_helper_code()), h)
+  expect_identical(h$figure_apa_p(lab, NULL, src), want)
+  # p < .0001, never p < 1e-04
+  cars <- mtcars[c("mpg", "wt", "hp")]
+  real <- lab_text(ggcorrmat(cars, sig.level = 0.0001)$labels$caption)
+  expect_match(real, "\"< \" ~ \".0001\"", fixed = TRUE)
+  r <- new.env(); assign("cars", cars, r)
+  eval(parse(text = recipe_corrmat("cars", c("mpg", "wt", "hp"), sig.level = 0.0001, name = "r")), r)
+  expect_identical(lab_text(r$r_plot$labels$caption), real)
+})
+
+test_that("a group mean near zero is shown in fixed decimals on the figure and in its recipe", {
+  set.seed(2)
+  d <- data.frame(g = factor(rep(c("a", "b"), each = 20)), y = c(rnorm(20), rnorm(20, 3)))
+  d$y[d$g == "a"] <- d$y[d$g == "a"] - mean(d$y[d$g == "a"]) + 0.001
+  centre_labels <- function(p) unlist(lapply(p$layers, function(l)
+    if (is.data.frame(l$data) && "expression" %in% names(l$data)) vapply(l$data$expression, lab_text, ""))) 
+  shown <- centre_labels(ggbetweenstats(d, g, y))
+  expect_true(any(grepl("== \"0.001\"", shown, fixed = TRUE)))
+  expect_false(any(grepl("e-0", shown, fixed = TRUE)))
+  # histogram: the centre label on the top axis
+  one <- data.frame(y = d$y[d$g == "a"])
+  hist <- gghistostats(one, y)
+  sec <- hist$scales$get_scales("x")$secondary.axis$labels
+  expect_identical(lab_text(sec), "expression(list(widehat(mu)[mean] == \"0.001\"))")
+  e <- new.env(); assign("one", one, e)
+  eval(parse(text = recipe_histostats("one", "y", name = "r")), e)
+  expect_match(e$r_centre_label, "=='0.001'", fixed = TRUE)
+  # raincloud recipe labels its means the same way
+  e2 <- new.env(); assign("d", d, e2)
+  eval(parse(text = recipe_betweenrain("d", "g", "y", name = "r")), e2)
+  expect_true(any(grepl("=='0.001'", e2$r_summary$label, fixed = TRUE)))
+  expect_false(any(grepl("0[.]00'", e2$r_summary$label)))
+})
+
+test_that("tiny shares, weighted n and chi-squared are never shown as zero; plain text labels stay", {
+  d <- data.frame(x = factor(c("a", rep("b", 999))))
+  e <- new.env(); assign("d", d, e)
+  eval(parse(text = recipe_freqbars("d", "x", name = "r")), e)
+  expect_identical(as.character(e$r_cells$label[e$r_cells$x == "a"]), "<1%")
+  real <- ggfreqbars(d, x)
+  expect_identical(as.character(real$data$label[real$data$x == "a"]), "<1%")
+  w <- data.frame(x = factor(c("a", "b")), w = c(0.001, 0.002))
+  ew <- new.env(); assign("w", w, ew)
+  eval(parse(text = recipe_freqbars("w", "x", weights = "w", name = "r")), ew)
+  expect_identical(ew$r_n, "0.003")
+  # a text label that only looks like scientific notation is left alone
+  p <- ggplot2::ggplot() + ggplot2::geom_text(ggplot2::aes(x = 1, y = 1, label = label), data = data.frame(label = "1e3"))
+  expect_identical(BetterGG:::.fixed_layer_labels(p$layers[[1]])$data$label, "1e3")
+  # the uncorrected Cramer's V recipe defines every helper it calls
+  code <- recipe_barstats("d", "x", "y", stats = TRUE, cramers_v = "uncorrected", setup = FALSE)
+  expect_match(code, "figure_number <- function(x)", fixed = TRUE)
+  expect_match(code, "chi2 = figure_number(", fixed = TRUE)
 })

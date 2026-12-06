@@ -205,6 +205,7 @@ test_that("pairwise.display = \"letters\": letters from ggstatsplot's own adjust
   expect_identical(let, pairwise_letters(levels(lk$group), mpc$group1, mpc$group2, mpc$p.value))
   note <- paste(deparse(p$scales$get_scales("y")$secondary.axis$name), collapse = "")
   expect_match(note, "Same letter")
+  expect_match(gsub("[[:space:]]+", " ", note), ">= \".05\"", fixed = TRUE) # the level without a leading zero
   expect_match(note, "already family-wise")
   # pairwise.alpha is honoured
   set.seed(1)

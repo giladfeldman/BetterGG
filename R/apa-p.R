@@ -74,7 +74,10 @@ apa_p <- function(plot, digits = 3L) {
       plot$labels[[slot]] <- .rewrite(lab, raw, digits, where = slot)
     }
     if (!is.null(plot$labels[[slot]])) {
-      plot$labels[[slot]] <- .bounded_no_zero(.fixed_numbers(plot$labels[[slot]], src), src)
+      plot$labels[[slot]] <- .bounded_no_zero(.widen_zero(.fixed_numbers(plot$labels[[slot]], src), src), src)
+      if (is.language(plot$labels[[slot]]) && .is_threshold(plot$labels[[slot]])) {
+        plot$labels[[slot]] <- .threshold_no_zero(plot$labels[[slot]])
+      }
     }
   }
 
@@ -104,7 +107,8 @@ apa_p <- function(plot, digits = 3L) {
         if (!any(vapply(data[[col]], .has_p, logical(1)))) next
         out <- lapply(seq_len(nrow(data)), function(i) {
           if (!.has_p(data[[col]][[i]])) return(data[[col]][[i]])
-          .rewrite(data[[col]][[i]], data$p.value[i], digits, where = paste0("label (", col, ")"))
+          .fixed_label(.rewrite(data[[col]][[i]], data$p.value[i], digits, where = paste0("label (", col, ")")),
+            data[i, , drop = FALSE])
         })
         data[[col]] <- if (is.character(data[[col]])) unlist(out) else out
       }
@@ -112,7 +116,59 @@ apa_p <- function(plot, digits = 3L) {
     }
     new
   })
+  plot$layers <- lapply(plot$layers, .fixed_layer_labels)
+  .fixed_sec_axis(plot)
+}
+
+# gghistostats() labels its centre line on a secondary axis
+# (widehat(mu)[mean] == "1.00e-03"): fixed decimals from the line's exact value.
+.fixed_sec_axis <- function(plot) {
+  for (i in seq_along(plot$scales$scales)) {
+    s <- plot$scales$scales[[i]]
+    sec <- s$secondary.axis
+    if (!inherits(sec, "AxisSecondary") || !is.expression(sec$labels) || !is.numeric(sec$breaks)) next
+    shown <- paste(deparse(sec$labels, width.cutoff = 500L), collapse = "")
+    if (!grepl("[0-9]e[-+]?[0-9]", shown)) next
+    labels <- sec$labels
+    for (k in seq_along(labels)) {
+      labels[[k]] <- .fixed_numbers(labels[[k]], data.frame(value = sec$breaks[min(k, length(sec$breaks))]))
+    }
+    plot$scales <- plot$scales$clone() # shared by reference with the original plot
+    s <- s$clone()
+    s$secondary.axis <- ggplot2::ggproto(NULL, sec, labels = labels)
+    plot$scales$scales[[i]] <- s
+  }
   plot
+}
+
+# Labels drawn from a layer's data without a p-value (the centre label
+# widehat(mu)[mean] == "1.00e-03" of ggbetweenstats): numbers in scientific
+# notation get fixed decimals from the same row's exact values.
+.fixed_layer_labels <- function(layer) {
+  data <- layer$data
+  if (!is.data.frame(data) || !nrow(data)) return(layer)
+  sci <- function(x) {
+    s <- if (is.character(x)) x else paste(deparse(x, width.cutoff = 500L), collapse = "")
+    grepl("[0-9]e[-+]?[0-9]", s)
+  }
+  changed <- FALSE
+  for (col in intersect(c("expression", "label"), names(data))) {
+    entries <- data[[col]]
+    if (!is.character(entries) && !is.list(entries)) next
+    out <- lapply(seq_len(nrow(data)), function(i) {
+      x <- entries[[i]]
+      # plotmath only: a plain text label ("1e3") is the user's own and stays as written
+      if (((is.character(x) && length(x) == 1L && grepl("^list[(]", x)) || is.language(x) || is.expression(x)) && sci(x)) .fixed_label(x, data[i, , drop = FALSE]) else x
+    })
+    if (!identical(out, as.list(entries))) {
+      data[[col]] <- if (is.character(entries)) unlist(out) else out
+      changed <- TRUE
+    }
+  }
+  if (!changed) return(layer)
+  new <- ggplot2::ggproto(NULL, layer)
+  new$data <- data
+  new
 }
 
 # Exact p-value for each bracket. ggstatsplot draws brackets only for the
@@ -173,6 +229,31 @@ apa_p <- function(plot, digits = 3L) {
     return(x)
   }
   if (was_char) paste(deparse(out, width.cutoff = 500L), collapse = "") else out
+}
+
+# A per-row label (a ggcoefstats coefficient, a ggbarstats bar): its numbers in
+# scientific notation (an estimate of 2.45e-03) get fixed decimals from the row's
+# exact values, as in subtitles.
+.fixed_label <- function(x, row) {
+  was_char <- is.character(x)
+  expr <- if (was_char) tryCatch(str2lang(x), error = function(e) NULL) else x
+  if (is.null(expr)) return(x) # plain text, not a plotmath label
+  out <- .fixed_numbers(expr, as.data.frame(row))
+  if (was_char) paste(deparse(out, width.cutoff = 500L), collapse = "") else out
+}
+
+# The significance level in a threshold note (italic(p) ~ "< " ~ 0.05), APA
+# style: "< .05".
+.threshold_no_zero <- function(e) {
+  if (!is.call(e)) return(e)
+  if (identical(e[[1]], as.name("~")) && length(e) == 3L && is.numeric(e[[3]]) && length(e[[3]]) == 1L &&
+    is.call(e[[2]]) && identical(e[[2]][[1]], as.name("~")) && length(e[[2]]) == 3L &&
+    identical(e[[2]][[3]], "< ") && all(c("italic", "p") %in% all.names(e[[2]][[2]]))) {
+    e[[3]] <- sub("^0[.]", ".", format(e[[3]], scientific = FALSE))
+    return(e)
+  }
+  for (i in seq_along(e)[-1]) if (!is.null(e[[i]])) e[[i]] <- .threshold_no_zero(e[[i]])
+  e
 }
 
 .is_threshold <- function(expr) {
@@ -280,6 +361,70 @@ apa_p <- function(plot, digits = 3L) {
   # still 0.000: two significant digits (0.00023), never a value shown as zero
   if (v != 0 && as.numeric(s) == 0) s <- formatC(v, format = "fg", digits = 2)
   s
+}
+
+# The same rule for numbers BetterGG formats itself (partial eta2, Cronbach's
+# alpha, Cramer's V): two decimals, more where two would show a nonzero value
+# as 0.00; `bounded` drops the leading zero and the sign of a shown zero.
+.apa_decimals <- function(x, bounded = FALSE) {
+  out <- ifelse(is.na(x), "NA", trimws(formatC(x, format = "f", digits = 2)))
+  tiny <- !is.na(x) & x != 0 & out %in% c("0.00", "-0.00")
+  out[tiny] <- formatC(x[tiny], format = "f", digits = 3)
+  tiny <- tiny & out %in% c("0.000", "-0.000")
+  out[tiny] <- formatC(x[tiny], format = "fg", digits = 2)
+  if (bounded) out <- sub("^(-?)0[.]", "\\1.", sub("^-(0[.]0*)$", "\\1", out))
+  out
+}
+
+# .apa_decimals() written out for a recipe, as a function named `fname`.
+.apa_decimals_code <- function(fname, bounded = TRUE) {
+  .code(
+    "# two decimals, more where two would show a nonzero value as 0.00",
+    if (bounded) "# no zero before the point (the statistic cannot exceed 1), and a shown zero has no sign",
+    paste0(fname, " <- function(x) {"),
+    "  out <- ifelse(is.na(x), \"NA\", trimws(formatC(x, format = \"f\", digits = 2)))",
+    "  tiny <- !is.na(x) & x != 0 & out %in% c(\"0.00\", \"-0.00\")",
+    "  out[tiny] <- formatC(x[tiny], format = \"f\", digits = 3)",
+    "  tiny <- tiny & out %in% c(\"0.000\", \"-0.000\")",
+    "  out[tiny] <- formatC(x[tiny], format = \"fg\", digits = 2)",
+    if (bounded) "  sub(\"^(-?)0[.]\", \"\\\\1.\", sub(\"^-(0[.]0*)$\", \"\\\\1\", out))" else "  out",
+    "}"
+  )
+}
+
+# statsExpressions rounds a small effect size and its interval to "0.00" in
+# plain decimals. Where the exact value is not zero, show it with the decimals
+# .fixed_decimals() gives (0.004 -> "0.004"): a nonzero value is never shown as zero.
+.widen_zero <- function(lab, src) {
+  if (is.expression(lab)) {
+    for (i in seq_along(lab)) lab[[i]] <- .widen_zero(lab[[i]], src)
+    return(lab)
+  }
+  if (!is.data.frame(src) || !nrow(src) || !is.call(lab) || !identical(lab[[1]], as.name("list"))) return(lab)
+  value <- function(col) if (col %in% names(src) && is.numeric(src[[col]])) src[[col]][1] else NA_real_
+  widen <- function(s, v) {
+    if (!is.character(s) || length(s) != 1L || !grepl("^-?0?[.]0+$", s) || is.na(v)) return(s)
+    if (v == 0) return(sub("^-", "", s)) # an exact zero has no sign
+    decimals <- nchar(sub("^[^.]*[.]", "", s))
+    if (abs(v) >= 0.5 * 10^-decimals * (1 + 1e-8)) return(s)
+    .fixed_decimals(v)
+  }
+  is_call <- function(e, f) is.call(e) && identical(e[[1]], as.name(f)) && length(e) == 3L
+  is_ci <- function(e) {
+    if (is_call(e, "^")) e <- e[[2]]
+    is_call(e, "[") && identical(e[[2]], as.name("CI"))
+  }
+  for (k in seq_along(lab)[-1]) {
+    e <- lab[[k]]
+    if (is_call(e, "==") && any(all.names(e[[2]]) == "widehat")) lab[[k]][[3]] <- widen(e[[3]], value("estimate"))
+    if (is_call(e, "~") && is_ci(e[[2]]) && is_call(e[[3]], "*")) {
+      lab[[k]][[3]][[3]] <- widen(e[[3]][[3]], value("conf.low"))
+      if (k < length(lab) && is_call(lab[[k + 1L]], "*") && identical(lab[[k + 1L]][[3]], "]")) {
+        lab[[k + 1L]][[2]] <- widen(lab[[k + 1L]][[2]], value("conf.high"))
+      }
+    }
+  }
+  lab
 }
 
 # APA (7th ed., 6.36): no zero before the decimal point of a statistic that

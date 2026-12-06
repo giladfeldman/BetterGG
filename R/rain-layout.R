@@ -280,7 +280,7 @@ pairwise_letters <- function(groups, group1, group2, p.value, alpha = 0.05) {
   new <- sc$clone()
   new$secondary.axis$name <- parse(text = paste0(
     "list('Pairwise test:'~bold('", test, "'), 'Same letter:'~italic(p)[", sub, "] >= ",
-    format(alpha, scientific = FALSE, trim = TRUE), ")"
+    "'", sub("^0[.]", ".", format(alpha, scientific = FALSE, trim = TRUE)), "')" # APA: p >= .05 (text: a number would print 0.05)
   ))
   suppressMessages(plot + new)
 }

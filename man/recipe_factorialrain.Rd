@@ -63,6 +63,9 @@ on the sum-to-zero model) as the subtitle.}
 \item{y.limits, es.ci, es.conf.level, style, points}{As in \code{\link[=ggfactorialrain]{ggfactorialrain()}}.}
 
 \item{setup}{Include \code{\link[=recipe_setup]{recipe_setup()}} code so the result runs on its own.}
+
+\item{jitter.width, jitter.height, jitter.note}{The points' jitter and the
+small note under the figure, as in \code{\link[=ggbetweenrain]{ggbetweenrain()}}.}
 }
 \value{
 R code as one character string.

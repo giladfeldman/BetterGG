@@ -61,6 +61,11 @@ groups, the significant pairwise comparisons (default \code{FALSE}).}
 \item{weights}{Optional name of a column of case weights (no statistics);
 the code stops if a weight is negative or all are 0.}
 
+\item{es.ci, es.conf.level}{Confidence interval of the effect size, as in
+\link{ggstatsplot-apa}: \code{es.ci = FALSE} prints none; an ANOVA's eta or omega
+squared and Cramer's V get a two-sided interval at \code{es.conf.level}
+(default \code{0.90}).}
+
 \item{setup}{Include \code{\link[=recipe_setup]{recipe_setup()}} code so the result runs on its own.}
 
 \item{cramers_v}{With \code{stats = TRUE} and an unpaired parametric test of

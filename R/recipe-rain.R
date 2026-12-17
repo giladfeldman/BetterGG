@@ -35,6 +35,12 @@
 #'   it (ticks at every whole number of a short rating scale) and the brackets
 #'   and labels are placed outside it.
 #' @param setup Include [recipe_setup()] code so the result runs on its own.
+#' @param es.ci,es.conf.level Confidence interval of the effect size, as in
+#'   [ggstatsplot-apa]: `es.ci = FALSE` prints none; an ANOVA's eta or omega
+#'   squared and Cramer's V get a two-sided interval at `es.conf.level`
+#'   (default `0.90`).
+#' @param jitter.width,jitter.height,jitter.note The points' jitter and the
+#'   small note under the figure, as in [ggbetweenrain()].
 #' @return R code as one character string.
 #' @examples
 #' cat(recipe_betweenrain("mtcars", "cyl", "mpg"))

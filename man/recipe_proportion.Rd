@@ -49,11 +49,10 @@ characters (default 40); a longer category name puts the legend below
 the plot. An ordered factor \code{x} is coloured in scale order (see
 \code{\link[=ggbarstats]{ggbarstats()}}).}
 
-\item{es.ci}{Show the confidence interval of Cramer's V (default \code{TRUE}).}
-
-\item{es.conf.level}{Level of Cramer's V's two-sided interval (default
-\code{0.90}: the chi-squared test is one-sided, so the 90\% interval excludes 0
-exactly when p < .05; Lakens, 2014).}
+\item{es.ci, es.conf.level}{Confidence interval of the effect size, as in
+\link{ggstatsplot-apa}: \code{es.ci = FALSE} prints none; an ANOVA's eta or omega
+squared and Cramer's V get a two-sided interval at \code{es.conf.level}
+(default \code{0.90}).}
 
 \item{setup}{Include \code{\link[=recipe_setup]{recipe_setup()}} code so the result runs on its own.}
 

@@ -78,7 +78,15 @@ of the observed group means.}
 it (ticks at every whole number of a short rating scale) and the brackets
 and labels are placed outside it.}
 
+\item{es.ci, es.conf.level}{Confidence interval of the effect size, as in
+\link{ggstatsplot-apa}: \code{es.ci = FALSE} prints none; an ANOVA's eta or omega
+squared and Cramer's V get a two-sided interval at \code{es.conf.level}
+(default \code{0.90}).}
+
 \item{setup}{Include \code{\link[=recipe_setup]{recipe_setup()}} code so the result runs on its own.}
+
+\item{jitter.width, jitter.height, jitter.note}{The points' jitter and the
+small note under the figure, as in \code{\link[=ggbetweenrain]{ggbetweenrain()}}.}
 }
 \value{
 R code as one character string.

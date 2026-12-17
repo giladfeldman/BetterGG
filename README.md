@@ -155,7 +155,8 @@ use `conf.level` (95%). Effect sizes print with two decimals (APA 7).
 
 **Jitter.** Dots move sideways inside their lane and, where values are tied, a little up and down,
 so tied values never form a line (`jitter.width`, `jitter.height`; `jitter.height = 0` for none).
-Only the drawing moves. `bf.message = FALSE` removes the Bayes factor caption.
+Only the drawing moves, never past the axis's ends. A small note under the figure says so
+(`jitter.note = FALSE` removes it). `bf.message = FALSE` removes the Bayes factor caption.
 
 **Saving.** `save_figure(plot, "fig1.png", width = "single")` wraps titles that would be clipped and
 warns about any text still clipped, overlapping or too small (`figure_lint()` runs the same check).
@@ -217,6 +218,6 @@ Versions released before 2026-11-06 were licensed under MIT and remain available
 
 **How to cite.** If you use this software in research, please cite it. GitHub's *Cite this repository* button (from [CITATION.cff](CITATION.cff)) gives APA and BibTeX. In APA style:
 
-> Feldman, G. (2026). *BetterGG: APA-Style Additions to 'ggstatsplot* (Version 0.2.4) [Computer software]. https://github.com/giladfeldman/BetterGG
+> Feldman, G. (2026). *BetterGG: APA-Style Additions to 'ggstatsplot'* (Version 0.2.5) [Computer software]. https://github.com/giladfeldman/BetterGG
 
 <!-- license-citation:end -->

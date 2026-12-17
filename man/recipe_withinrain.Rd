@@ -26,7 +26,8 @@ recipe_withinrain(
   es.conf.level = 0.9,
   setup = TRUE,
   jitter.width = NULL,
-  jitter.height = NULL
+  jitter.height = NULL,
+  jitter.note = TRUE
 )
 }
 \arguments{

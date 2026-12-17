@@ -255,3 +255,172 @@ test_that("means style without points: the y axis is ticked across the intervals
   with_pts <- suppressWarnings(ggfactorialrain(d, a, y, colour = b, style = "means", points = TRUE))
   expect_gte(max(inside(with_pts)), 80)
 })
+
+# ---- consult round 1, 2026-12-17 (Sonnet 5.5 + Sol 6.2) -------------------------
+
+test_that("factorial recipe refuses a supplied model without sum-to-zero contrasts (Sonnet 1)", {
+  tg <- ToothGrowth
+  tg$dose <- factor(tg$dose)
+  run <- function(m) {
+    env <- new.env(parent = globalenv())
+    env$tg <- tg
+    env$m <- m
+    env$mm <- as.data.frame(emmeans::emmeans(m, ~ dose * supp))
+    code <- recipe_factorialrain("tg", "dose", "len", colour = "supp", means = "mm", model = "m",
+      stats = TRUE, name = "r")
+    eval(parse(text = code, keep.source = FALSE), envir = env)
+    env$r_tests
+  }
+  expect_error(run(lm(len ~ dose * supp, tg)), "sum-to-zero")
+  ok <- run(lm(len ~ dose * supp, tg, contrasts = list(dose = "contr.sum", supp = "contr.sum")))
+  t2 <- tg
+  stats::contrasts(t2$dose) <- stats::contr.sum(3)
+  stats::contrasts(t2$supp) <- stats::contr.sum(2)
+  expect_equal(run(lm(len ~ dose * supp, t2))$F.ratio, ok$F.ratio)
+})
+
+test_that("a data column named like a drawing column is refused, not overwritten (Sol 2)", {
+  d <- data.frame(g = rep(c("A", "B"), each = 3), rain_x = 10:15)
+  expect_error(recipe_betweenrain("d", "g", "rain_x"), "used for drawing")
+  expect_error(recipe_withinrain("d", "g", "rain_y", "id"), "used for drawing")
+  expect_error(recipe_factorialrain("d", "cell", "y"), "used for drawing")
+  e <- data.frame(a = factor(rep(1:2, 10)), .bgg_x = stats::rnorm(20))
+  expect_error(ggfactorialrain(e, a, .bgg_x), "used for drawing")
+})
+
+test_that("ggcondindirect: a covariate's name never changes the estimates (Sol 3)", {
+  skip_if_not_installed("lavaan")
+  set.seed(1)
+  d <- as.data.frame(matrix(stats::rnorm(400), 80, 5))
+  names(d) <- c("x", "m", "y", "w", "XW_bgg")
+  a <- suppressWarnings(ggcondindirect(d, x, m, y, w, covariates = "XW_bgg", path = "b", boot = 0))
+  names(d)[5] <- "z"
+  b <- suppressWarnings(ggcondindirect(d, x, m, y, w, covariates = "z", path = "b", boot = 0))
+  expect_equal(bettergg_stats(a)$est, bettergg_stats(b)$est)
+})
+
+test_that("ggmediation(estimates =) keeps the table's interval level and scale (Sol 6)", {
+  e <- data.frame(path = c("a1", "b1", "cp", "ind1"), est = .2, ci.low = .1, ci.high = .3, conf.level = .90)
+  expect_warning(p <- ggmediation(estimates = e), "90%")
+  expect_equal(unique(bettergg_stats(p)$conf.level), 0.90)
+  expect_match(p$labels$caption, "90% CIs")
+  e$standardized <- c(TRUE, TRUE, FALSE, TRUE)
+  expect_error(suppressWarnings(ggmediation(estimates = e)), "mixes")
+})
+
+test_that("figure_lint compares points with the panel in a flipped plot (Sol 8)", {
+  d <- data.frame(x = 1:3, y = 101:103)
+  p <- ggplot2::ggplot(d, ggplot2::aes(x, y)) + ggplot2::geom_point() + ggplot2::coord_flip()
+  expect_equal(nrow(figure_lint(p)), 0L)
+  # control: a point truly outside is still reported
+  q <- p + ggplot2::scale_y_continuous(limits = c(101, 102), oob = scales::oob_keep)
+  expect_true("points_outside" %in% figure_lint(q)$check)
+  h <- suppressWarnings(ggbetweenrain(mtcars, cyl, mpg, orientation = "horizontal"))
+  expect_false("points_outside" %in% figure_lint(h)$check)
+})
+
+test_that("rain and violin without points: the y axis still covers the raw data (Sol 5)", {
+  d <- data.frame(g = rep(c("A", "B"), each = 100), y = rep(c(rep(0:8, 11), 100), 2))
+  for (st in c("rain", "violin")) {
+    p <- suppressWarnings(ggfactorialrain(d, g, y, style = st, points = FALSE))
+    br <- ggplot2::ggplot_build(p)$layout$panel_params[[1]]$y$get_breaks()
+    expect_gte(max(br, na.rm = TRUE), 100)
+  }
+})
+
+test_that("ggproportion tests the cells it draws, even when joined names coincide (Sol 1)", {
+  d <- data.frame(g = rep(c("A", "A / B", "A"), each = 20), h = rep(c("B / C", "C", "C"), each = 20),
+    y = sequence(rep(20, 3)) <= rep(c(16, 4, 10), each = 20))
+  sub <- paste(deparse(ggproportion(d, y, g, h, stats = TRUE)$labels$subtitle), collapse = "")
+  expect_match(sub, "2 * \")\" == \"14.40\"", fixed = TRUE)
+})
+
+test_that("save_figure fits the pairwise-test note, and leaves the caller's plot alone", {
+  for (o in c("vertical", "horizontal")) {
+    p <- suppressWarnings(ggbetweenrain(mtcars, cyl, mpg, orientation = o))
+    before <- p$scales$get_scales("y")$secondary.axis$name
+    f <- withr::local_tempfile(fileext = ".png")
+    expect_no_warning(save_figure(p, f, dpi = 96))
+    expect_identical(p$scales$get_scales("y")$secondary.axis$name, before)
+    # control: the unfitted figure does clip the note
+    expect_true("clipped" %in% figure_lint(p)$check)
+  }
+})
+
+test_that("a one-way Cramer's V keeps ggstatsplot's interval (documented)", {
+  a <- paste(deparse(suppressWarnings(ggpiestats(mtcars, cyl, es.conf.level = 0.80))$labels$subtitle), collapse = "")
+  expect_false(grepl("80%", a, fixed = TRUE))
+})
+
+# ---- owner's decisions 2026-12-17: jitter stays inside the scale; a small jitter note ----
+
+drawn_points <- function(p, cls = NULL) {
+  b <- ggplot2::ggplot_build(p)
+  k <- which(vapply(p$layers, function(l) inherits(l$geom, "GeomPoint") && !is.data.frame(l$data) &&
+    (is.null(cls) || inherits(l$position, cls)), logical(1)))[1]
+  b$data[[k]]
+}
+
+test_that("jitter never draws a point past the scale's ends, in every figure that jitters", {
+  d <- data.frame(g = factor(rep(c("a", "b"), each = 40)), y = rep(c(1, 1, 1, 7, 7, 4, 5, 2), 10),
+    id = rep(1:40, 2))
+  inside <- function(v, lo, hi) all(v >= lo - 1e-9 & v <= hi + 1e-9)
+  expect_true(inside(drawn_points(suppressWarnings(ggbetweenrain(d, g, y, y.limits = c(1, 7))))$y, 1, 7))
+  expect_true(inside(drawn_points(suppressWarnings(ggwithinrain(d, g, y, subject.id = id)))$y, 1, 7))
+  expect_true(inside(drawn_points(ggfactorialrain(d, g, y))$y, 1, 7))
+  expect_true(inside(drawn_points(suppressWarnings(ggbetweenstats(d, g, y)), "PositionJitterdodge")$y, 1, 7))
+  s <- drawn_points(suppressWarnings(ggscatterstats(mtcars, cyl, gear, marginal = FALSE)), "PositionJitter")
+  expect_true(inside(s$x, 4, 8) && inside(s$y, 3, 5))
+  # the ends still get points spread (inward), not piled at the end value
+  b <- drawn_points(suppressWarnings(ggbetweenrain(d, g, y)))$y
+  expect_gt(stats::sd(b[b < 1.5]), 0)
+  # control: without the bound the same jitter does cross the end
+  raw <- ggplot2::ggplot(d, ggplot2::aes(g, y)) +
+    ggplot2::geom_point(position = ggplot2::position_jitter(0.1, 0.2 * 1, seed = 1123))
+  expect_false(inside(drawn_points(raw)$y, 1, 7))
+})
+
+test_that("recipes draw the same bounded points as the package functions", {
+  d <- data.frame(g = factor(rep(c("a", "b"), each = 40)), y = rep(c(1, 1, 1, 7, 7, 4, 5, 2), 10))
+  run <- function(code) {
+    env <- new.env(parent = globalenv())
+    env$d <- d
+    eval(parse(text = code, keep.source = FALSE), envir = env)
+    env$r_plot
+  }
+  xy <- function(p) {
+    q <- drawn_points(p)[c("x", "y")]
+    q[order(q$x, q$y), ]
+  }
+  expect_equal(xy(run(recipe_betweenrain("d", "g", "y", name = "r", y.limits = c(1, 7)))),
+    xy(suppressWarnings(ggbetweenrain(d, g, y, y.limits = c(1, 7), results.subtitle = FALSE))), ignore_attr = TRUE)
+  expect_equal(xy(run(recipe_factorialrain("d", "g", "y", name = "r", y.limits = c(1, 7)))),
+    xy(ggfactorialrain(d, g, y, y.limits = c(1, 7))), ignore_attr = TRUE)
+})
+
+test_that("jitter note: shown when points moved up or down, off with jitter.note = FALSE, once in grouped figures", {
+  note <- "Points jittered where values are tied; statistics use the raw values."
+  expect_identical(suppressWarnings(ggbetweenrain(mtcars, cyl, mpg))$labels$tag, note)
+  expect_null(suppressWarnings(ggbetweenrain(mtcars, cyl, mpg, jitter.note = FALSE))$labels$tag)
+  expect_null(suppressWarnings(ggbetweenrain(mtcars, cyl, mpg, jitter.height = 0))$labels$tag)
+  expect_identical(suppressWarnings(ggbetweenstats(mtcars, cyl, mpg))$labels$tag, note)
+  expect_identical(ggfactorialrain(mtcars, cyl, mpg)$labels$tag, note)
+  expect_null(ggfactorialrain(mtcars, cyl, mpg, style = "means")$labels$tag) # no points drawn
+  set.seed(2)
+  untied <- data.frame(x = stats::rnorm(30), y = stats::rnorm(30))
+  expect_null(suppressWarnings(ggscatterstats(untied, x, y))$labels$tag)
+  expect_identical(suppressWarnings(ggscatterstats(mtcars, cyl, gear))$labels$tag, note)
+  g <- suppressWarnings(grouped_ggbetweenrain(mtcars, cyl, mpg, grouping.var = am))
+  expect_identical(g$patches$annotation$caption, note)
+  expect_true(all(vapply(g$patches$plots, function(p) is.null(p$labels$tag), logical(1))))
+  g2 <- suppressWarnings(grouped_ggbetweenstats(mtcars, cyl, mpg, grouping.var = am,
+    annotation.args = list(caption = "Mine")))
+  expect_identical(g2$patches$annotation$caption, paste0("Mine\n", note))
+  expect_error(ggbetweenrain(mtcars, cyl, mpg, jitter.note = "yes"), "jitter.note")
+  # recipes: the same note, and none when switched off
+  env <- new.env(parent = globalenv())
+  eval(parse(text = recipe_betweenrain("mtcars", "cyl", "mpg", name = "r")), envir = env)
+  expect_identical(env$r_plot$labels$tag, note)
+  eval(parse(text = recipe_betweenrain("mtcars", "cyl", "mpg", name = "r", jitter.note = FALSE)), envir = env)
+  expect_null(env$r_plot$labels$tag)
+})

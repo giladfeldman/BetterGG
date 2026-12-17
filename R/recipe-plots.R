@@ -147,7 +147,9 @@ recipe_histostats <- function(data, x, name = "plot", type = "parametric", stats
 #' @export
 recipe_scatterstats <- function(data, x, y, name = "plot", type = "parametric", stats = FALSE,
                                 conf.level = 0.95, bf.message = FALSE, tr = 0.2, marginal = TRUE,
-                                xlab = x, ylab = y, title = NULL, es.ci = TRUE, es.conf.level = 0.90, setup = TRUE) {
+                                xlab = x, ylab = y, title = NULL, es.ci = TRUE, es.conf.level = 0.90, setup = TRUE,
+                                jitter.note = TRUE) {
+  .check_jitter(NULL, NULL, jitter.note)
   .check_name1(data = data, x = x, y = y)
   .check_prefix(name)
   .check_conf(conf.level)
@@ -162,6 +164,9 @@ recipe_scatterstats <- function(data, x, y, name = "plot", type = "parametric", 
     "{jitter_code}",
     "{name}_jitter_x <- figure_rain_jitter({name}_data[[{xs}]], 0)$height",
     "{name}_jitter_y <- figure_rain_jitter({name}_data[[{ys}]], 0)$height",
+    "# no point is drawn past the lowest or highest value of either variable",
+    "{name}_x_ends <- figure_ends({name}_data[[{xs}]])",
+    "{name}_y_ends <- figure_ends({name}_data[[{ys}]])",
     sep = "\n")), c(v, list(jitter_code = .rain_jitter_code()))))
   stats_code <- if (isTRUE(stats)) do.call(.fill, c(list(paste(
     "# Statistics (statsExpressions): correlation test; p-values in APA style.",
@@ -177,8 +182,8 @@ recipe_scatterstats <- function(data, x, y, name = "plot", type = "parametric", 
   layers <- c(
     .fill("ggplot2::ggplot({name}_data, ggplot2::aes(x = {X}, y = {Y}))", name = name, X = v$X, Y = v$Y),
     "  # observations; tied values jittered a little both ways (fixed seed), so they never stack in rows",
-    .fill(paste0("  ggplot2::geom_point(position = ggplot2::position_jitter(width = {name}_jitter_x, height = {name}_jitter_y, seed = 1123),\n",
-      "    size = 2, alpha = 0.4, stroke = 0)"), name = name),
+    .fill(paste0("  ggplot2::geom_point(position = figure_jitter({name}_jitter_x, {name}_jitter_y,\n",
+      "    y.ends = {name}_y_ends, x.ends = {name}_x_ends), size = 2, alpha = 0.4, stroke = 0)"), name = name),
     .fill("  # linear fit with its {pct}% confidence band", pct = .num(100 * conf.level)),
     .fill(paste0("  ggplot2::geom_smooth(method = \"lm\", formula = y ~ x, level = {conf}, linewidth = 1.5,\n",
       "    colour = \"blue\", na.rm = TRUE)"), conf = v$conf),
@@ -194,7 +199,8 @@ recipe_scatterstats <- function(data, x, y, name = "plot", type = "parametric", 
       "  # no count tick labels on the narrow margins (they collide); the bars show the shape",
       "  ggside::scale_ysidex_continuous(breaks = NULL)",
       "  ggside::scale_xsidey_continuous(breaks = NULL)"
-    )
+    ),
+    .note_layer(paste0("max(", name, "_jitter_x, ", name, "_jitter_y)"), jitter.note)
   )
   code <- .code(prep, "", stats_code, if (!is.null(stats_code)) "", "# 2. The figure",
     .join_layers(paste0(name, "_plot"), layers))

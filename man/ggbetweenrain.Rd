@@ -17,7 +17,8 @@ ggbetweenrain(
   es.ci = TRUE,
   es.conf.level = 0.9,
   jitter.width = NULL,
-  jitter.height = NULL
+  jitter.height = NULL,
+  jitter.note = TRUE
 )
 
 ggwithinrain(
@@ -30,7 +31,8 @@ ggwithinrain(
   es.ci = TRUE,
   es.conf.level = 0.9,
   jitter.width = NULL,
-  jitter.height = NULL
+  jitter.height = NULL,
+  jitter.note = TRUE
 )
 
 grouped_ggbetweenrain(
@@ -47,7 +49,8 @@ grouped_ggbetweenrain(
   es.ci = TRUE,
   es.conf.level = 0.9,
   jitter.width = NULL,
-  jitter.height = NULL
+  jitter.height = NULL,
+  jitter.note = TRUE
 )
 
 grouped_ggwithinrain(
@@ -64,7 +67,8 @@ grouped_ggwithinrain(
   es.ci = TRUE,
   es.conf.level = 0.9,
   jitter.width = NULL,
-  jitter.height = NULL
+  jitter.height = NULL,
+  jitter.note = TRUE
 )
 }
 \arguments{
@@ -96,7 +100,14 @@ the neighbouring cloud).}
 \item{jitter.height}{Half-height of the vertical jitter, in units of the
 outcome (default \code{NULL}: automatic, only where values are tied: 0.2 of the
 step of a scale with at most 15 values, else 1.5\% of the range; \code{0} draws
-every point at its exact value).}
+every point at its exact value). A point is never drawn past the scale's
+ends (\code{y.limits}, else the lowest and highest value): tied values at an
+end spread inward only.}
+
+\item{jitter.note}{Print a very small note under the figure when points
+were moved up or down ("Points jittered where values are tied; statistics
+use the raw values."; default \code{TRUE}). Grouped figures print it once,
+under the whole figure.}
 
 \item{data, grouping.var, plotgrid.args, annotation.args}{As in
 \code{\link[ggstatsplot:grouped_ggbetweenstats]{ggstatsplot::grouped_ggbetweenstats()}}: one raincloud per level of

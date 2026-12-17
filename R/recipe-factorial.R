@@ -3,8 +3,8 @@
 #' Returns 'ggplot2' code that draws the [ggfactorialrain()] figure: raw
 #' observations and their distribution in every cell, with estimated marginal
 #' means and confidence intervals, the second factor by colour and the third
-#' by panels. The rain is jittered as in [ggfactorialrain()]: sideways only,
-#' in a lane of fixed width.
+#' by panels. The rain is jittered as in [ggfactorialrain()]: sideways in a
+#' lane of fixed width, and up or down a little where values are tied.
 #'
 #' @inheritParams recipe_betweenrain
 #' @param x,y Names of the first factor and the outcome.
@@ -29,12 +29,14 @@ recipe_factorialrain <- function(data, x, y, colour = NULL, facet = NULL, covari
                                  conf.level = 0.95, xlab = x, ylab = y, title = NULL,
                                  legend.title = colour, y.limits = NULL, es.ci = TRUE, es.conf.level = 0.90,
                                  style = c("rain", "violin", "means"), points = NULL, setup = TRUE,
-                                 jitter.width = NULL, jitter.height = NULL) {
+                                 jitter.width = NULL, jitter.height = NULL, jitter.note = TRUE) {
   style <- match.arg(style)
-  .check_jitter(jitter.width, jitter.height)
+  .check_jitter(jitter.width, jitter.height, jitter.note)
   points <- points %||% (style != "means")
+  intervals_only <- style == "means" && !points
   .check_name1(data = data, x = x, y = y, colour = colour, facet = facet, means = means, model = model)
   .check_names(covariates = covariates)
+  .check_reserved(c("x_position", "rain_position", "cell"), list(x, y, colour, facet, covariates))
   .check_prefix(name)
   .check_conf(conf.level)
   .check_conf(es.conf.level)
@@ -118,7 +120,8 @@ recipe_factorialrain <- function(data, x, y, colour = NULL, facet = NULL, covari
     "{name}_jitter <- figure_rain_jitter({name}_data[[{ys}]], {lane} * {name}_slot, {jw}, {jh})",
     "{name}_jitter_width <- {name}_jitter$width",
     "{name}_jitter_height <- {name}_jitter$height",
-    sep = "\n"), rain_off = if (style == "rain") paste0(" - 0.25 * ", name, "_slot") else "", lane = if (style == "rain") "0.12" else "0.2", name = name,
+    "{name}_ends <- figure_ends({name}_data[[{ys}]], {lim})",
+    sep = "\n"), lim = lim, rain_off = if (style == "rain") paste0(" - 0.25 * ", name, "_slot") else "", lane = if (style == "rain") "0.12" else "0.2", name = name,
     jw = if (is.null(jitter.width)) "NULL" else paste0(.num(jitter.width), " * ", name, "_slot"),
     jh = if (is.null(jitter.height)) "NULL" else .num(jitter.height), place = place, factors = v$factors, ys = v$ys,
     k = if (is.null(colour)) "1L" else .fill("nlevels({name}_data[[{cs}]])", name = name, cs = .lit(colour)),
@@ -126,7 +129,14 @@ recipe_factorialrain <- function(data, x, y, colour = NULL, facet = NULL, covari
 
   stats_code <- if (isTRUE(stats)) .fill(paste(
     "# Statistics: type III F test of every model term (each term dropped from the",
-    "# full sum-to-zero model in turn), as in jamovi's ANOVA table.",
+    "# full sum-to-zero model in turn), as in jamovi's ANOVA table. With other",
+    "# contrasts (R's default treatment coding) these tests would be simple effects.",
+    "{name}_sum_to_zero <- vapply(names({model}$contrasts), function(f) {",
+    "  k <- {model}$contrasts[[f]]",
+    "  if (is.character(k)) k <- get(k)({model}$xlevels[[f]])",
+    "  all(abs(colSums(as.matrix(k))) < 1e-8)",
+    "}, logical(1))",
+    "if (!all({name}_sum_to_zero)) stop(\"Fit the model with sum-to-zero contrasts (contr.sum) for type III tests.\")",
     "{name}_dropped <- stats::drop1({model}, scope = ~., test = \"F\")",
     "{name}_tests <- data.frame(",
     "  `model term` = rownames({name}_dropped)[-1], df1 = {name}_dropped$Df[-1],",
@@ -149,9 +159,9 @@ recipe_factorialrain <- function(data, x, y, colour = NULL, facet = NULL, covari
     if (style == "violin") c("  # violin: the distribution of each cell",
       .fill(paste0("  ggplot2::geom_violin(ggplot2::aes(fill = {G}, group = cell), width = 0.85 * {name}_slot,\n",
         "    alpha = 0.2, colour = \"grey40\", linewidth = 0.3, na.rm = TRUE)"), G = G, name = name)),
-    if (points) c("  # every observation, jittered sideways only (fixed seed: reproducible)",
+    if (points) c("  # every observation, jittered sideways, and up or down where values are tied (fixed seed: reproducible)",
       .fill(paste0("  ggplot2::geom_point(ggplot2::aes(x = rain_position, colour = {G}),\n",
-        "    position = ggplot2::position_jitter(width = {name}_jitter_width, height = {name}_jitter_height, seed = 1123),\n",
+        "    position = figure_jitter({name}_jitter_width, {name}_jitter_height, y.ends = {name}_ends),\n",
         "    size = {size}, alpha = {alpha}, stroke = 0)"), G = G, name = name,
         size = if (style == "means") "1.2" else "1.6", alpha = if (style == "means") "0.25" else "0.5")),
     if (style == "violin") c("  # box: median and quartiles",
@@ -170,13 +180,13 @@ recipe_factorialrain <- function(data, x, y, colour = NULL, facet = NULL, covari
       "    inherit.aes = FALSE, shape = 21, size = 3, colour = \"black\", stroke = 0.6)"), G = G, name = name),
     .fill("  ggplot2::scale_x_continuous(breaks = seq_len(nlevels({name}_data[[{xs}]])), labels = levels({name}_data[[{xs}]]))",
       name = name, xs = v$xs),
-    if (points) "  # the y axis covers the data (or the response scale): whole numbers of a short scale"
+    if (!intervals_only) "  # the y axis covers the data (or the response scale): whole numbers of a short scale"
     else "  # the y axis covers the intervals drawn (or the response scale): round numbers",
     .fill(paste0("  ggplot2::scale_y_continuous(breaks = figure_axis_breaks({drawn}, {lim}),\n",
-      "    guide = ggplot2::guide_axis(cap = \"both\"))"), drawn = if (points) .fill("{name}_data[[{ys}]]", name = name, ys = v$ys) else
+      "    guide = ggplot2::guide_axis(cap = \"both\"))"), drawn = if (!intervals_only) .fill("{name}_data[[{ys}]]", name = name, ys = v$ys) else
       .fill("c({name}_means$lower.CL, {name}_means$upper.CL)", name = name), lim = lim),
     if (!is.null(y.limits)) .fill("  ggplot2::expand_limits(y = {lim})", lim = lim)
-    else if (!points) .fill("  ggplot2::expand_limits(y = range(figure_axis_breaks({drawn}, NULL)))", drawn = if (points) .fill("{name}_data[[{ys}]]", name = name, ys = v$ys) else
+    else if (intervals_only) .fill("  ggplot2::expand_limits(y = range(figure_axis_breaks({drawn}, NULL)))", drawn = if (!intervals_only) .fill("{name}_data[[{ys}]]", name = name, ys = v$ys) else
       .fill("c({name}_means$lower.CL, {name}_means$upper.CL)", name = name)),
     "  ggplot2::scale_colour_manual(values = figure_colours)",
     "  ggplot2::scale_fill_manual(values = figure_fills)",
@@ -189,7 +199,8 @@ recipe_factorialrain <- function(data, x, y, colour = NULL, facet = NULL, covari
     "  # many or long level names are angled so they do not overlap",
     .fill(paste0("  (if (nlevels({name}_data[[{xs}]]) > 6L || sum(nchar(levels({name}_data[[{xs}]]))) > 60L)\n",
       "    ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1)))"), name = name, xs = v$xs),
-    if (!is.null(facet)) .fill("  ggplot2::facet_wrap(ggplot2::vars(.data[[{fs}]]), labeller = ggplot2::label_wrap_gen(width = 30))", fs = .lit(facet))
+    if (!is.null(facet)) .fill("  ggplot2::facet_wrap(ggplot2::vars(.data[[{fs}]]), labeller = ggplot2::label_wrap_gen(width = 30))", fs = .lit(facet)),
+    if (points) .note_layer(paste0(name, "_jitter_height"), jitter.note)
   )
   plot <- .join_layers(paste0(name, "_plot"), layers)
   code <- .code(prep, "", stats_code, if (!is.null(stats_code)) "", "# 4. The figure", plot)

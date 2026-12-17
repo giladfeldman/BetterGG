@@ -424,8 +424,14 @@ ggcondindirect <- function(data, x, m, y, w, path = c("a", "b", "both"), covaria
   sm <- safe[[m]]
   sy <- safe[[y]]
   sw <- safe[[w]]
-  sxw <- paste0(safe[["XW"]], "_bgg")
-  smw <- paste0(safe[["MW"]], "_bgg")
+  # product columns get names no model column has, so a covariate is never overwritten
+  fresh <- function(base, taken) {
+    nm <- paste0(base, "_bgg")
+    while (nm %in% taken) nm <- paste0(nm, "_")
+    nm
+  }
+  sxw <- fresh(safe[["XW"]], names(d))
+  smw <- fresh(safe[["MW"]], c(names(d), sxw))
   d[[sxw]] <- d[[sx]] * d[[sw]]
   d[[smw]] <- d[[sm]] * d[[sw]]
   covs <- unname(safe[covariates])

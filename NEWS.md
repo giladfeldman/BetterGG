@@ -27,13 +27,25 @@ or the model's own.
   to 15 values (a dot never reaches the next value), else 1.5% of the range. New `jitter.width` and
   `jitter.height` set either amount (`jitter.height = 0`: every dot at its exact value). Same rule in
   every raincloud, `ggfactorialrain()`, the points of `ggbetweenstats()` (which 'ggstatsplot' jitters
-  sideways only) and every recipe. Only the drawing moves: every statistic uses the exact values. Old dot-layout `rain.args` (binwidth,
+  sideways only), `ggscatterstats()` (both axes) and every recipe. A dot is never drawn past the
+  scale's ends (`y.limits`, else the lowest and highest value): tied values at an end spread inward.
+  A very small note under the figure says the points were jittered (`jitter.note = FALSE` leaves it
+  out; grouped figures print it once). Only the drawing moves: every statistic uses the exact values. Old dot-layout `rain.args` (binwidth,
   layout, ...) warn and are ignored. The 'beeswarm' dependency is gone.
 - **Figures fit their saved size.** `save_figure(fit = TRUE)` wraps a title or caption that is wider
   than the figure and puts a statistics subtitle on two lines (never splitting an interval), panel by
   panel in a combined figure. New `figure_lint(plot, width, height)` lists text clipped at the edge,
   overlapping text and text below the minimum size; `save_figure(lint = "warn")` runs it on every
-  saved figure (`"error"` stops, `"off"` skips).
+  saved figure (`"error"` stops, `"off"` skips). The pairwise-test note beside the panel is fitted
+  the same way, and the check measures with Cairo for fonts whose subscripts break 'ragg' (Calibri).
+- **Fixes from the cross-model review (Sonnet 5.5, Sol 6.2).** The factorial recipe refuses a
+  supplied model without sum-to-zero contrasts (its F tests would be simple effects); a data column
+  named like a drawing column (`rain_x`, `cell`, ...) is refused instead of overwritten;
+  `ggproportion()` tests the cells it draws even when two conditions' joined names coincide;
+  `ggcondindirect()` never overwrites a covariate with a product term; `ggmediation(estimates =)`
+  keeps the table's interval level and refuses mixed standardized rows; `figure_lint()` reads
+  flipped (horizontal) plots correctly; the means-only factorial axis is ticked across the intervals
+  drawn; 'lavaan' >= 0.7 is required for mediation.
 - **New `combine_figures()`**: several figures in one, with bold panel letters (A, B, ...), a legend
   shared by panels drawn once, an optional overall title and one text size.
 - **`ggproportion()` for factorial designs**: new `colour` (second factor), `success` (the category

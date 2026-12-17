@@ -99,18 +99,92 @@
     "# line still joins its own points.",
     "figure_rain_spread <- function(index, width, height) list(",
     "  x = (((index * 0.7548776662) %% 1) - 0.5) * 2 * width,",
-    "  y = (((index * 0.5698402910) %% 1) - 0.5) * 2 * height)"
+    "  y = (((index * 0.5698402910) %% 1) - 0.5) * 2 * height)",
+    "# Jitter never draws a point past the scale: a point the jitter would move beyond",
+    "# an end (the response scale, else the lowest or highest value) is mirrored back",
+    "# inside, so tied values at an end spread inward only.",
+    "figure_inside <- function(v, lower = -Inf, upper = Inf) {",
+    "  v <- ifelse(!is.na(v) & v < lower, 2 * lower - v, v)",
+    "  ifelse(!is.na(v) & v > upper, 2 * upper - v, v)",
+    "}",
+    "figure_ends <- function(values, limits = NULL) {",
+    "  if (!is.null(limits)) return(limits)",
+    "  values <- values[is.finite(values)]",
+    "  if (length(values)) range(values) else c(-Inf, Inf)",
+    "}",
+    "figure_jitter <- function(width = NULL, height = NULL, y.ends = c(-Inf, Inf), x.ends = c(-Inf, Inf),",
+    "                          dodge.width = NULL, seed = 1123) {",
+    "  base <- if (is.null(dodge.width)) {",
+    "    ggplot2::position_jitter(width = width, height = height, seed = seed)",
+    "  } else {",
+    "    ggplot2::position_jitterdodge(jitter.width = width, jitter.height = height,",
+    "      dodge.width = dodge.width, seed = seed)",
+    "  }",
+    "  ggplot2::ggproto(NULL, base, compute_layer = function(self, data, params, layout) {",
+    "    data <- ggplot2::ggproto_parent(base, self)$compute_layer(data, params, layout)",
+    "    data$y <- figure_inside(data$y, y.ends[1], y.ends[2])",
+    "    data$x <- figure_inside(data$x, x.ends[1], x.ends[2])",
+    "    data",
+    "  })",
+    "}",
+    "# A very small note under the figure when points were moved up or down.",
+    "figure_jitter_note <- \"Points jittered where values are tied; statistics use the raw values.\"",
+    "figure_note_theme <- function() ggplot2::theme(plot.tag.position = \"bottom\", plot.tag.location = \"margin\",",
+    "  plot.tag = ggplot2::element_text(size = ggplot2::rel(0.55), colour = \"grey45\", face = \"plain\",",
+    "    hjust = 0.5, margin = ggplot2::margin(t = 4)))"
   ), collapse = "\n")
 }
 
-.check_jitter <- function(jitter.width, jitter.height) {
+.check_jitter <- function(jitter.width, jitter.height, jitter.note = TRUE) {
   for (nm in c("jitter.width", "jitter.height")) {
     v <- get(nm)
     if (!is.null(v) && (!is.numeric(v) || length(v) != 1L || !is.finite(v) || v < 0)) {
       stop("BetterGG: '", nm, "' must be NULL (automatic) or one number >= 0.", call. = FALSE)
     }
   }
+  if (!isTRUE(jitter.note) && !isFALSE(jitter.note)) {
+    stop("BetterGG: 'jitter.note' must be TRUE or FALSE.", call. = FALSE)
+  }
   invisible(TRUE)
+}
+
+# The jitter note (owner's decision, 2026-12-17): a very small line under a
+# figure whose points were moved up or down where values tie; jitter.note =
+# FALSE leaves it out. In the plot's tag, so it sits in its own row below the
+# caption.
+.jitter_note <- function(plot, jittered, note = TRUE) {
+  if (!isTRUE(note) || !isTRUE(jittered)) return(plot)
+  if (inherits(plot, "patchwork")) {
+    # grouped figures: once, under the whole figure (see .note_annotation())
+    ann <- .note_annotation(list(caption = plot$patches$annotation$caption,
+      theme = plot$patches$annotation$theme))
+    return(plot + patchwork::plot_annotation(caption = ann$caption, theme = ann$theme))
+  }
+  plot + ggplot2::labs(tag = .rain_layout_env$figure_jitter_note) + .rain_layout_env$figure_note_theme()
+}
+
+# Whether BetterGG moved any point up or down (set by the jitter steps).
+.any_jittered <- function(plot) {
+  panels <- if (inherits(plot, "patchwork")) c(list(plot), plot$patches$plots) else list(plot)
+  any(vapply(panels, function(p) isTRUE(attr(p, "bgg_jittered")), logical(1)))
+}
+
+# Grouped figures: the note once, under the combined figure (after the
+# caller's own caption, if any), in the same small type.
+.note_annotation <- function(annotation.args) {
+  note <- .rain_layout_env$figure_jitter_note
+  cap <- annotation.args$caption
+  if (inherits(cap, "waiver")) cap <- NULL
+  if (!inherits(annotation.args$theme, "theme")) annotation.args$theme <- NULL
+  if (is.null(cap)) {
+    annotation.args$caption <- note
+    small <- ggplot2::theme(plot.caption = ggplot2::element_text(size = ggplot2::rel(0.55),
+      colour = "grey45", hjust = 0.5))
+    annotation.args$theme <- if (is.null(annotation.args$theme)) small else annotation.args$theme + small
+  } else if (is.character(cap)) {
+    annotation.args$caption <- paste(c(cap, note), collapse = "\n")
+  }
+  annotation.args
 }
 
 .rain_layout_env <- local({

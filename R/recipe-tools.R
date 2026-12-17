@@ -66,6 +66,18 @@
   invisible(TRUE)
 }
 
+# Columns a figure adds to its own copy of the data for drawing. A data column
+# of the same name would be overwritten before the summaries and tests read it,
+# so such a name is refused instead of silently replaced.
+.check_reserved <- function(reserved, columns) {
+  hit <- intersect(unlist(columns), reserved)
+  if (length(hit)) {
+    stop("BetterGG: column name(s) ", paste0("'", hit, "'", collapse = ", "),
+      " are used for drawing; rename the column(s) first.", call. = FALSE)
+  }
+  invisible(TRUE)
+}
+
 .check_name1 <- function(...) {
   args <- list(...)
   .check_names(...)

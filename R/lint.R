@@ -80,6 +80,8 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
         xr <- r$x.range %||% r$x$continuous_range
         yr <- r$y.range %||% r$y$continuous_range
         if (is.null(xr) || is.null(yr)) next
+        # coord_flip(): the panel's ranges are named after the drawn axes, the data after the mapped ones
+        if (inherits(built$layout$coord, "CoordFlip")) { tmp <- xr; xr <- yr; yr <- tmp }
         dd <- d[d$PANEL == pn, , drop = FALSE]
         bad <- bad + sum(dd$x < xr[1] - 1e-9 | dd$x > xr[2] + 1e-9 | dd$y < yr[1] - 1e-9 | dd$y > yr[2] + 1e-9,
           na.rm = TRUE)
@@ -302,6 +304,50 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
       names(args) <- paste0("plot.", slot)
       plot <- plot + do.call(ggplot2::theme, args)
     }
+  }
+  .fit_sec_title(plot, gt, theme, measure)
+}
+
+# The pairwise-test note that 'ggstatsplot' puts in the secondary axis title
+# (right of the panel; above it when the plot is flipped) runs along the panel:
+# too long for it, it goes on two lines first, then shrinks (down to 75%).
+.fit_sec_title <- function(plot, gt, theme, measure) {
+  if (is.null(gt)) return(plot)
+  sc <- plot$scales$get_scales("y")
+  label <- if (!is.null(sc) && !is.null(sc$secondary.axis)) sc$secondary.axis$name else NULL
+  if (is.null(label) || inherits(label, "waiver") || is.function(label) ||
+    (is.character(label) && !nzchar(paste(label, collapse = "")))) return(plot)
+  flipped <- inherits(plot$coordinates, "CoordFlip")
+  el <- ggplot2::calc_element(if (flipped) "axis.title.x.top" else "axis.title.y.right", theme)
+  if (is.null(el) || inherits(el, "element_blank")) return(plot)
+  cells <- gt$layout[grepl("^panel", gt$layout$name), , drop = FALSE]
+  if (!nrow(cells)) return(plot)
+  avail <- tryCatch(if (flipped) {
+    grid::convertWidth(sum(gt$widths[min(cells$l):max(cells$r)]), "in", valueOnly = TRUE)
+  } else {
+    grid::convertHeight(sum(gt$heights[min(cells$t):max(cells$b)]), "in", valueOnly = TRUE)
+  }, error = function(e) NA_real_)
+  wid <- tryCatch(measure(label, el), error = function(e) NA_real_)
+  if (!is.finite(avail) || !is.finite(wid) || wid <= avail) return(plot)
+  if (!is.character(label)) {
+    two <- .split_plotmath(label, function(l) tryCatch(measure(l, el), error = function(e) Inf))
+    if (!is.null(two)) {
+      label <- two
+      wid <- tryCatch(measure(label, el), error = function(e) NA_real_)
+    }
+  }
+  plot$scales <- plot$scales$clone()
+  i <- which(vapply(plot$scales$scales, function(s) "y" %in% s$aesthetics, logical(1)))[1]
+  new <- plot$scales$scales[[i]]$clone()
+  axis <- rlang::env_clone(new$secondary.axis) # a copy: the caller's plot keeps its own note
+  class(axis) <- class(new$secondary.axis)
+  axis$name <- label
+  new$secondary.axis <- axis
+  plot$scales$scales[[i]] <- new
+  if (is.finite(wid) && wid > avail) {
+    args <- list(ggplot2::element_text(size = el$size * max(0.75, avail / wid * 0.99)))
+    names(args) <- if (flipped) "axis.title.x.top" else "axis.title.y.right"
+    plot <- plot + do.call(ggplot2::theme, args)
   }
   plot
 }

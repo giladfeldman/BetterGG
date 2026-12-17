@@ -14,11 +14,13 @@
 #' from another model instead (for example one with case weights or fewer
 #' terms); the plot then draws them as given.
 #'
-#' The rain is jittered sideways only, inside a lane of fixed width left of
-#' each cell's mean (the same share of the cell in every figure); tied values
-#' show as a short row in the lane, and every point stays at its exact value.
-#' The jitter uses a fixed seed, so it is reproducible and leaves the
-#' session's random numbers untouched.
+#' The rain is jittered sideways inside a lane of fixed width left of each
+#' cell's mean (the same share of the cell in every figure), and up or down a
+#' little where values are tied, so tied values do not stack into a line (set
+#' `jitter.height = 0` to keep every point at its exact value). Only the drawn
+#' points move: means, intervals, densities and tests use the raw values. The
+#' jitter uses a fixed seed, so it is reproducible and leaves the session's
+#' random numbers untouched.
 #'
 #' @param data A data frame.
 #' @param x,y Column names (bare or quoted): the first factor and the outcome.
@@ -31,8 +33,8 @@
 #'   the sum-to-zero model, [stats::drop1()]) as the subtitle (default
 #'   `FALSE`): one line per term with \emph{F}, \emph{p}, partial eta squared
 #'   and its two-sided confidence interval ([effectsize::F_to_eta2()]).
-#'   Three decimals without a zero before the point; a nonzero partial eta
-#'   squared below .0005 reads "< .001".
+#'   APA 7: two decimals without a zero before the point; more decimals only
+#'   where two would show a nonzero value as .00.
 #' @param es.ci Print the confidence interval of each partial eta squared
 #'   (default `TRUE`; `FALSE` prints the estimate alone).
 #' @param es.conf.level Level of that interval. Default `0.90`: the F test is
@@ -59,8 +61,13 @@
 #' @param jitter.height Half-height of the vertical jitter, in units of the
 #'   outcome (default `NULL`: automatic, only where values are tied: 0.2 of the
 #'   step of a scale with at most 15 values, else 1.5% of the range; `0` draws
-#'   every point at its exact value). Only the drawing moves; the statistics
-#'   use the exact values.
+#'   every point at its exact value). A point is never drawn past the scale's
+#'   ends (`y.limits`, else the lowest and highest value). Only the drawing
+#'   moves; the statistics use the exact values.
+#' @param jitter.note Print a very small note under the figure when points
+#'   were moved up or down ("Points jittered where values are tied; statistics
+#'   use the raw values."; default `TRUE`). Grouped figures print it once,
+#'   under the whole figure.
 #' @return A `ggplot` object. The drawn statistics are attached as data:
 #'   [bettergg_stats()] returns the F tests (with partial eta squared and its
 #'   interval, unrounded) and the means with their intervals.
@@ -72,9 +79,9 @@ ggfactorialrain <- function(data, x, y, colour = NULL, facet = NULL, covariates 
                             means = NULL, conf.level = 0.95, stats = FALSE, xlab = NULL,
                             ylab = NULL, title = NULL, legend.title = NULL, y.limits = NULL,
                             es.ci = TRUE, es.conf.level = 0.90, style = c("rain", "violin", "means"),
-                            points = NULL, jitter.width = NULL, jitter.height = NULL) {
+                            points = NULL, jitter.width = NULL, jitter.height = NULL, jitter.note = TRUE) {
   style <- match.arg(style)
-  .check_jitter(jitter.width, jitter.height)
+  .check_jitter(jitter.width, jitter.height, jitter.note)
   points <- points %||% (style != "means")
   if (!isTRUE(points) && !isFALSE(points)) stop("BetterGG: 'points' must be TRUE or FALSE.", call. = FALSE)
   x <- .column_name(rlang::enquo(x))
@@ -86,6 +93,7 @@ ggfactorialrain <- function(data, x, y, colour = NULL, facet = NULL, covariates 
   if (!isTRUE(es.ci) && !isFALSE(es.ci)) stop("BetterGG: 'es.ci' must be TRUE or FALSE.", call. = FALSE)
   factors <- c(x, colour, facet)
   used <- c(y, factors, covariates)
+  .check_reserved(c(".bgg_x", ".bgg_rain_x", ".bgg_cell"), used)
   missing <- setdiff(used, names(data))
   if (length(missing)) stop("BetterGG: column(s) not found: ", paste(missing, collapse = ", "), call. = FALSE)
   if (anyDuplicated(used)) stop("BetterGG: a column is used twice.", call. = FALSE)
@@ -134,10 +142,11 @@ ggfactorialrain <- function(data, x, y, colour = NULL, facet = NULL, covariates 
 
   colours <- bgg_palette(getOption("BetterGG.palette", "nejm") %||% "nejm", nlevels(d[[group]]), "colour")
   fills <- bgg_palette(getOption("BetterGG.palette", "nejm") %||% "nejm", nlevels(d[[group]]), "fill")
-  y_drawn <- if (points) d[[y]] else c(means$lower.CL, means$upper.CL)
+  intervals_only <- style == "means" && !points
+  y_drawn <- if (intervals_only) c(means$lower.CL, means$upper.CL) else d[[y]]
   y_breaks <- .rain_layout_env$figure_axis_breaks(y_drawn, y.limits)
   plot <- ggplot2::ggplot(d, ggplot2::aes(x = .data$.bgg_x, y = .data[[y]])) +
-    .factorial_raw_layers(style, points, slot, group, d[[y]], jitter.width, jitter.height)
+    .factorial_raw_layers(style, points, slot, group, d[[y]], jitter.width, jitter.height, y.limits)
   if (!is.null(colour)) {
     # lines join the means of each colour group across the x levels
     plot <- plot + ggplot2::geom_line(
@@ -158,10 +167,10 @@ ggfactorialrain <- function(data, x, y, colour = NULL, facet = NULL, covariates 
       inherit.aes = FALSE, shape = 21, size = 3, colour = "black", stroke = 0.6
     ) +
     ggplot2::scale_x_continuous(breaks = seq_len(nlevels(d[[x]])), labels = levels(d[[x]])) +
-    # the y axis covers what is drawn (the data, or only the intervals when no
-    # points are drawn) or y.limits: whole numbers of a short scale, else round numbers
+    # the y axis covers what is drawn (the data, or only the intervals in the
+    # means style without points) or y.limits: whole numbers of a short scale, else round numbers
     ggplot2::scale_y_continuous(breaks = y_breaks, guide = ggplot2::guide_axis(cap = "both")) +
-    (if (!is.null(y.limits) || !points) ggplot2::expand_limits(y = y.limits %||% range(y_breaks))) +
+    (if (!is.null(y.limits) || intervals_only) ggplot2::expand_limits(y = y.limits %||% range(y_breaks))) +
     ggplot2::scale_colour_manual(values = colours) +
     ggplot2::scale_fill_manual(values = fills) +
     ggplot2::labs(
@@ -176,6 +185,8 @@ ggfactorialrain <- function(data, x, y, colour = NULL, facet = NULL, covariates 
     )
   if (!is.null(facet)) plot <- plot + ggplot2::facet_wrap(ggplot2::vars(.data[[facet]]), labeller = ggplot2::label_wrap_gen(width = 30))
   if (!identical(bgg_font(), "")) plot <- .set_family(plot, bgg_font())
+  plot <- .jitter_note(plot, points && .factorial_jitter(style, slot, d[[y]], jitter.width, jitter.height)$height > 0,
+    jitter.note)
   .with_stats(plot, list(
     tests = if (!is.null(model)) .factorial_stats(model, es.conf.level) else NULL,
     means = means[setdiff(names(means), ".bgg_x")]
@@ -192,17 +203,23 @@ ggfactorialrain <- function(data, x, y, colour = NULL, facet = NULL, covariates 
   .factorial_env$figure_f_tests(tests, conf.level, ci)
 }
 
+.factorial_jitter <- function(style, slot, values, jitter.width, jitter.height) {
+  .rain_layout_env$figure_rain_jitter(values, (if (style == "rain") 0.12 else 0.2) * slot,
+    if (is.null(jitter.width)) NULL else jitter.width * slot, jitter.height)
+}
+
 # The layers of the raw data, by style: "rain" (half cloud right of the mean,
 # jittered points in a lane left of it), "violin" (violin, narrow box and
 # jittered points centred on the cell, the 'ggstatsplot' look) or "means"
 # (optionally faint jittered points behind the means). Points are jittered
 # inside their lane and, where values are tied, a little up and down, with a fixed seed.
-.factorial_raw_layers <- function(style, points, slot, group, values, jitter.width = NULL, jitter.height = NULL) {
-  jitter <- .rain_layout_env$figure_rain_jitter(values, (if (style == "rain") 0.12 else 0.2) * slot,
-    if (is.null(jitter.width)) NULL else jitter.width * slot, jitter.height)
+.factorial_raw_layers <- function(style, points, slot, group, values, jitter.width = NULL, jitter.height = NULL,
+                                  y.limits = NULL) {
+  jitter <- .factorial_jitter(style, slot, values, jitter.width, jitter.height)
   pts <- if (points) ggplot2::geom_point(
     ggplot2::aes(x = .data$.bgg_rain_x, colour = .data[[group]]),
-    position = ggplot2::position_jitter(width = jitter$width, height = jitter$height, seed = 1123),
+    position = .rain_layout_env$figure_jitter(jitter$width, jitter$height,
+      y.ends = .rain_layout_env$figure_ends(values, y.limits)),
     size = if (style == "means") 1.2 else 1.6, alpha = if (style == "means") 0.25 else 0.5, stroke = 0
   )
   switch(style,

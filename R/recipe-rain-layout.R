@@ -57,9 +57,10 @@
       "{name}_breaks <- figure_axis_breaks({name}_values, {name}_limits)",
       "{name}_span <- range(c({name}_breaks, if (is.null({name}_limits)) range({name}_values) else {name}_limits))"
     ),
-    if (jitter) paste0(name, "_jitter <- figure_rain_jitter(", name, "_values, 0.11, ",
+    if (jitter) c(paste0(name, "_jitter <- figure_rain_jitter(", name, "_values, 0.11, ",
       if (is.null(jitter.width)) "NULL" else .num(jitter.width), ", ",
       if (is.null(jitter.height)) "NULL" else .num(jitter.height), ")"),
+      paste0(name, "_ends <- figure_ends(", name, "_values, ", name, "_limits)")),
     if (isTRUE(stats)) fill(
       "{name}_rows <- integer()",
       "if (!is.null({name}_shown) && nrow({name}_shown)) {",
@@ -91,4 +92,11 @@
       "}"
     )
   )
+}
+
+# The jitter note as a recipe layer: shown only when points were moved up or down.
+.note_layer <- function(height, note = TRUE) {
+  if (!isTRUE(note)) return(NULL)
+  c("  # a very small note under the figure when points were moved up or down",
+    paste0("  (if (", height, " > 0) list(ggplot2::labs(tag = figure_jitter_note), figure_note_theme()))"))
 }

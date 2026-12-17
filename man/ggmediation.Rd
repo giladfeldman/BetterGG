@@ -55,7 +55,11 @@ value is never printed as zero).}
 the figure shows the estimates only; the intervals are still in the
 \code{bettergg_stats} attribute and still decide which paths are dashed.}
 
-\item{estimates}{Optional data frame of estimates computed elsewhere.}
+\item{estimates}{Optional data frame of estimates computed elsewhere:
+columns \code{path} (\code{a1}, \code{b1}, \code{cp}, \code{c}, \code{ind1}, ...), \code{est}, \code{ci.low},
+\code{ci.high}, and optionally \code{se}, \code{p}, \code{standardized} (one value for every
+row) and \code{conf.level} (the intervals' level; it replaces \code{conf.level} in
+the labels, with a warning if the two differ).}
 }
 \value{
 A \code{ggplot} object with two attributes: \code{bettergg_stats}, a data

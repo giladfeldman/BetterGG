@@ -66,7 +66,13 @@
 #' @param jitter.height Half-height of the vertical jitter, in units of the
 #'   outcome (default `NULL`: automatic, only where values are tied: 0.2 of the
 #'   step of a scale with at most 15 values, else 1.5% of the range; `0` draws
-#'   every point at its exact value).
+#'   every point at its exact value). A point is never drawn past the scale's
+#'   ends (`y.limits`, else the lowest and highest value): tied values at an
+#'   end spread inward only.
+#' @param jitter.note Print a very small note under the figure when points
+#'   were moved up or down ("Points jittered where values are tied; statistics
+#'   use the raw values."; default `TRUE`). Grouped figures print it once,
+#'   under the whole figure.
 #' @param es.ci,es.conf.level Confidence intervals of the effect sizes: see
 #'   [ggstatsplot-apa] (`es.ci = FALSE` prints none; an ANOVA's eta or omega
 #'   squared gets a two-sided 90% interval by default).
@@ -78,30 +84,32 @@
 #' @export
 ggbetweenrain <- function(..., cloud.args = list(), box.args = list(),
                           rain.args = list(), orientation = c("vertical", "horizontal"), y.limits = NULL,
-                          es.ci = TRUE, es.conf.level = 0.90, jitter.width = NULL, jitter.height = NULL) {
+                          es.ci = TRUE, es.conf.level = 0.90, jitter.width = NULL, jitter.height = NULL,
+                          jitter.note = TRUE) {
   .check_own_args(names(rlang::enquos(...)), .rain_own_args, "ggbetweenstats")
-  .check_jitter(jitter.width, jitter.height)
+  .check_jitter(jitter.width, jitter.height, jitter.note)
   res <- .call_ggstatsplot("ggbetweenstats", sys.call(), parent.frame(), drop = .rain_own_args)
   plot <- .to_raincloud(res$plot, paired = FALSE, cloud.args, box.args, rain.args, match.arg(orientation),
     y.limits = y.limits, letters = res$letters, alpha = res$alpha,
     jitter.width = jitter.width, jitter.height = jitter.height)
   .check_es_args(es.ci, es.conf.level)
-  .finish(plot, res$given, es.ci, es.conf.level)
+  .jitter_note(.finish(plot, res$given, es.ci, es.conf.level), attr(plot, "bgg_jittered"), jitter.note)
 }
 
 #' @rdname ggbetweenrain
 #' @export
 ggwithinrain <- function(..., cloud.args = list(), box.args = list(),
                          rain.args = list(), orientation = c("vertical", "horizontal"), y.limits = NULL,
-                          es.ci = TRUE, es.conf.level = 0.90, jitter.width = NULL, jitter.height = NULL) {
+                          es.ci = TRUE, es.conf.level = 0.90, jitter.width = NULL, jitter.height = NULL,
+                          jitter.note = TRUE) {
   .check_own_args(names(rlang::enquos(...)), .rain_own_args, "ggwithinstats")
-  .check_jitter(jitter.width, jitter.height)
+  .check_jitter(jitter.width, jitter.height, jitter.note)
   res <- .call_ggstatsplot("ggwithinstats", sys.call(), parent.frame(), drop = .rain_own_args)
   plot <- .to_raincloud(res$plot, paired = TRUE, cloud.args, box.args, rain.args, match.arg(orientation),
     y.limits = y.limits, letters = res$letters, alpha = res$alpha,
     jitter.width = jitter.width, jitter.height = jitter.height)
   .check_es_args(es.ci, es.conf.level)
-  .finish(plot, res$given, es.ci, es.conf.level)
+  .jitter_note(.finish(plot, res$given, es.ci, es.conf.level), attr(plot, "bgg_jittered"), jitter.note)
 }
 
 #' @rdname ggbetweenrain
@@ -114,11 +122,11 @@ grouped_ggbetweenrain <- function(data, ..., grouping.var, plotgrid.args = list(
                                   annotation.args = list(), cloud.args = list(), box.args = list(),
                                   rain.args = list(), orientation = c("vertical", "horizontal"),
                                   y.limits = NULL, es.ci = TRUE, es.conf.level = 0.90,
-                                  jitter.width = NULL, jitter.height = NULL) {
+                                  jitter.width = NULL, jitter.height = NULL, jitter.note = TRUE) {
   .grouped_rain("ggbetweenstats", FALSE, match.call(), parent.frame(), data,
     rlang::enquo(grouping.var), plotgrid.args, annotation.args,
     cloud.args, box.args, rain.args, match.arg(orientation), y.limits, es.ci, es.conf.level,
-    jitter.width, jitter.height)
+    jitter.width, jitter.height, jitter.note)
 }
 
 #' @rdname ggbetweenrain
@@ -127,11 +135,11 @@ grouped_ggwithinrain <- function(data, ..., grouping.var, plotgrid.args = list()
                                  annotation.args = list(), cloud.args = list(), box.args = list(),
                                  rain.args = list(), orientation = c("vertical", "horizontal"),
                                  y.limits = NULL, es.ci = TRUE, es.conf.level = 0.90,
-                                 jitter.width = NULL, jitter.height = NULL) {
+                                 jitter.width = NULL, jitter.height = NULL, jitter.note = TRUE) {
   .grouped_rain("ggwithinstats", TRUE, match.call(), parent.frame(), data,
     rlang::enquo(grouping.var), plotgrid.args, annotation.args,
     cloud.args, box.args, rain.args, match.arg(orientation), y.limits, es.ci, es.conf.level,
-    jitter.width, jitter.height)
+    jitter.width, jitter.height, jitter.note)
 }
 
 # One panel per level, titled by the level, combined with
@@ -140,15 +148,17 @@ grouped_ggwithinrain <- function(data, ..., grouping.var, plotgrid.args = list()
 # rows, so tidy-eval arguments keep working.
 .grouped_rain <- function(upstream, paired, call, env, data, gv, plotgrid.args,
                           annotation.args, cloud.args, box.args, rain.args, orientation, y.limits = NULL,
-                          es.ci = TRUE, es.conf.level = 0.90, jitter.width = NULL, jitter.height = NULL) {
+                          es.ci = TRUE, es.conf.level = 0.90, jitter.width = NULL, jitter.height = NULL,
+                          jitter.note = TRUE) {
   .check_es_args(es.ci, es.conf.level)
-  .check_jitter(jitter.width, jitter.height)
+  .check_jitter(jitter.width, jitter.height, jitter.note)
   data <- dplyr::filter(data, !is.na(!!gv))
   levels <- unique(dplyr::pull(data, !!gv))
   levels <- if (is.factor(levels)) levels(droplevels(levels)) else sort(levels)
   drop <- c("grouping.var", "plotgrid.args", "annotation.args", .rain_own_args)
   .check_own_args(names(call), drop, upstream)
   given <- NULL
+  jittered <- FALSE
   # panels side by side are narrower: as many columns as combine_plots() draws
   ncol <- plotgrid.args$ncol %||% if (!is.null(plotgrid.args$nrow)) ceiling(length(levels) / plotgrid.args$nrow) else
     ceiling(sqrt(length(levels)))
@@ -158,10 +168,14 @@ grouped_ggwithinrain <- function(data, ..., grouping.var, plotgrid.args = list()
     cl$title <- as.character(lv)
     res <- .call_ggstatsplot(upstream, cl, env, drop = drop)
     given <<- res$given
-    .to_raincloud(res$plot, paired, cloud.args, box.args, rain.args, orientation,
+    panel <- .to_raincloud(res$plot, paired, cloud.args, box.args, rain.args, orientation,
       y.limits = y.limits, letters = res$letters, alpha = res$alpha, width = 150 / ncol,
       jitter.width = jitter.width, jitter.height = jitter.height)
+    jittered <<- jittered || isTRUE(attr(panel, "bgg_jittered"))
+    panel
   })
+  # one jitter note for the whole figure, under it
+  if (jittered && isTRUE(jitter.note)) annotation.args <- .note_annotation(annotation.args)
   combined <- ggstatsplot::combine_plots(plots, plotgrid.args = plotgrid.args, annotation.args = annotation.args)
   .finish(combined, given, es.ci, es.conf.level)
 }
@@ -197,7 +211,7 @@ grouped_ggwithinrain <- function(data, ..., grouping.var, plotgrid.args = list()
 }
 
 .rain_own_args <- c("cloud.args", "box.args", "rain.args", "orientation", "y.limits", "es.ci", "es.conf.level",
-  "jitter.width", "jitter.height")
+  "jitter.width", "jitter.height", "jitter.note")
 
 # BetterGG's own arguments come after `...`, where R does not match partial
 # names; an abbreviation would otherwise be silently ignored. A name that is an
@@ -222,6 +236,7 @@ NULL
 .to_raincloud <- function(plot, paired, cloud.args, box.args, rain.args, orientation,
                           y.limits = NULL, letters = FALSE, alpha = 0.05, width = 150,
                           jitter.width = NULL, jitter.height = NULL) {
+  .check_reserved(c(".bgg_rain_x", ".bgg_rain_y"), names(plot$data))
   geoms <- vapply(plot$layers, function(l) class(l$geom)[1], "")
   own_data <- vapply(plot$layers, function(l) is.data.frame(l$data), logical(1))
 
@@ -259,7 +274,8 @@ NULL
     index <- stats::ave(seq_along(xpos), xpos, FUN = seq_along)
     spread <- .rain_layout_env$figure_rain_spread(index, jitter$width, jitter$height)
     plot$data$.bgg_rain_x <- xpos + ifelse(mirror & xpos == 1L, -.rain_nudge, .rain_nudge) + spread$x
-    plot$data$.bgg_rain_y <- plot$data[[yname]] + spread$y
+    ends <- .rain_layout_env$figure_ends(plot$data[[yname]], y.limits)
+    plot$data$.bgg_rain_y <- .rain_layout_env$figure_inside(plot$data[[yname]] + spread$y, ends[1], ends[2])
 
     rain <- do.call(
       ggplot2::geom_point,
@@ -298,7 +314,8 @@ NULL
     rain <- do.call(
       ggplot2::geom_point,
       c(list(mapping = ggplot2::aes(x = .data$.bgg_rain_x, colour = !!x),
-        position = ggplot2::position_jitter(width = jitter$width, height = jitter$height, seed = 1123)),
+        position = .rain_layout_env$figure_jitter(jitter$width, jitter$height,
+          y.ends = .rain_layout_env$figure_ends(plot$data[[rlang::as_name(plot$mapping$y)]], y.limits))),
         .rain_point_args(.default_rain_args$rain_between, rain.args))
     )
   }
@@ -308,6 +325,7 @@ NULL
     y.limits = y.limits, letters = letters, alpha = alpha, width = width)
   plot <- .fill_like_colour(plot)
   if (orientation == "horizontal") plot <- plot + ggplot2::coord_flip()
+  attr(plot, "bgg_jittered") <- jitter$height > 0
   plot
 }
 

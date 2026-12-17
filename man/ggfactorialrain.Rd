@@ -24,7 +24,8 @@ ggfactorialrain(
   style = c("rain", "violin", "means"),
   points = NULL,
   jitter.width = NULL,
-  jitter.height = NULL
+  jitter.height = NULL,
+  jitter.note = TRUE
 )
 }
 \arguments{
@@ -45,8 +46,8 @@ ggfactorialrain(
 the sum-to-zero model, \code{\link[stats:drop1]{stats::drop1()}}) as the subtitle (default
 \code{FALSE}): one line per term with \emph{F}, \emph{p}, partial eta squared
 and its two-sided confidence interval (\code{\link[effectsize:F_to_eta2]{effectsize::F_to_eta2()}}).
-Three decimals without a zero before the point; a nonzero partial eta
-squared below .0005 reads "< .001".}
+APA 7: two decimals without a zero before the point; more decimals only
+where two would show a nonzero value as .00.}
 
 \item{xlab, ylab, title, legend.title}{Labels. The subtitle names each
 factor by its axis or legend title.}
@@ -81,8 +82,14 @@ one cell's slot (default \code{NULL}: 0.12 for \code{"rain"}, 0.2 otherwise).}
 \item{jitter.height}{Half-height of the vertical jitter, in units of the
 outcome (default \code{NULL}: automatic, only where values are tied: 0.2 of the
 step of a scale with at most 15 values, else 1.5\% of the range; \code{0} draws
-every point at its exact value). Only the drawing moves; the statistics
-use the exact values.}
+every point at its exact value). A point is never drawn past the scale's
+ends (\code{y.limits}, else the lowest and highest value). Only the drawing
+moves; the statistics use the exact values.}
+
+\item{jitter.note}{Print a very small note under the figure when points
+were moved up or down ("Points jittered where values are tied; statistics
+use the raw values."; default \code{TRUE}). Grouped figures print it once,
+under the whole figure.}
 }
 \value{
 A \code{ggplot} object. The drawn statistics are attached as data:
@@ -105,11 +112,13 @@ at their mean and equal weights for the cells. Pass \code{means} to draw means
 from another model instead (for example one with case weights or fewer
 terms); the plot then draws them as given.
 
-The rain is jittered sideways only, inside a lane of fixed width left of
-each cell's mean (the same share of the cell in every figure); tied values
-show as a short row in the lane, and every point stays at its exact value.
-The jitter uses a fixed seed, so it is reproducible and leaves the
-session's random numbers untouched.
+The rain is jittered sideways inside a lane of fixed width left of each
+cell's mean (the same share of the cell in every figure), and up or down a
+little where values are tied, so tied values do not stack into a line (set
+\code{jitter.height = 0} to keep every point at its exact value). Only the drawn
+points move: means, intervals, densities and tests use the raw values. The
+jitter uses a fixed seed, so it is reproducible and leaves the session's
+random numbers untouched.
 }
 \examples{
 tooth <- transform(ToothGrowth, dose = factor(dose))

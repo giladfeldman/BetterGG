@@ -45,9 +45,10 @@ recipe_betweenrain <- function(data, x, y, name = "plot", type = "parametric", s
                                xlab = x, ylab = y, title = NULL,
                                means = NULL, means_label = "EMM",
                                orientation = c("vertical", "horizontal"), y.limits = NULL, es.ci = TRUE, es.conf.level = 0.90, setup = TRUE,
-                               jitter.width = NULL, jitter.height = NULL) {
-  .check_jitter(jitter.width, jitter.height)
+                               jitter.width = NULL, jitter.height = NULL, jitter.note = TRUE) {
+  .check_jitter(jitter.width, jitter.height, jitter.note)
   .check_name1(data = data, x = x, y = y, means = means)
+  .check_reserved("rain_x", list(x, y))
   .check_prefix(name)
   .check_conf(conf.level)
   type <- .stats_type(type)
@@ -104,10 +105,11 @@ recipe_betweenrain <- function(data, x, y, name = "plot", type = "parametric", s
     "  # cloud: the distribution of each group (half density)",
     .fill(paste0("  ggdist::stat_slab(ggplot2::aes(fill = {X}, group = {X}), colour = NA, adjust = 1,\n",
       "    width = 0.5, justification = -0.25, alpha = 0.5, normalize = \"groups\")"), X = v$X),
-    "  # rain: every observation, jittered in a lane left of the box (fixed seed: the same",
-    "  # picture on every run; the values themselves are not changed)",
+    "  # rain: every observation, jittered in a lane left of the box and, where values tie,",
+    "  # up or down, never past the scale's ends (fixed seed: the same picture on every run;",
+    "  # the values themselves are not changed)",
     .fill(paste0("  ggplot2::geom_point(ggplot2::aes(x = rain_x, colour = {X}),\n",
-      "    position = ggplot2::position_jitter(width = {name}_jitter$width, height = {name}_jitter$height, seed = 1123),\n",
+      "    position = figure_jitter({name}_jitter$width, {name}_jitter$height, y.ends = {name}_ends),\n",
       "    size = 1.6, alpha = 0.5, stroke = 0, na.rm = TRUE)"), X = v$X, name = name),
     "  # box: median and quartiles",
     .fill("  ggplot2::geom_boxplot(ggplot2::aes(group = {X}), width = 0.12, alpha = 0.6, outlier.shape = NA, na.rm = TRUE)",
@@ -129,6 +131,7 @@ recipe_betweenrain <- function(data, x, y, name = "plot", type = "parametric", s
       cap = if (isTRUE(stats)) paste0(name, "_caption") else "NULL"),
     "  theme_figure()",
     "  ggplot2::theme(legend.position = \"none\", panel.grid.major.x = ggplot2::element_blank())",
+    .note_layer(paste0(name, "_jitter$height"), jitter.note),
     if (orientation == "horizontal") "  ggplot2::coord_flip()"
   )
   plot <- .join_layers(paste0(name, "_plot"), layers)
@@ -249,9 +252,10 @@ recipe_withinrain <- function(data, x, y, subject, name = "plot", type = "parame
                               alternative = "two.sided", bf.message = FALSE, tr = 0.2,
                               xlab = x, ylab = y, title = NULL,
                               orientation = c("vertical", "horizontal"), y.limits = NULL, es.ci = TRUE, es.conf.level = 0.90, setup = TRUE,
-                               jitter.width = NULL, jitter.height = NULL) {
-  .check_jitter(jitter.width, jitter.height)
+                               jitter.width = NULL, jitter.height = NULL, jitter.note = TRUE) {
+  .check_jitter(jitter.width, jitter.height, jitter.note)
   .check_name1(data = data, x = x, y = y, subject = subject)
+  .check_reserved(c("rain_x", "rain_y"), list(x, y, subject))
   .check_prefix(name)
   .check_conf(conf.level)
   type <- .stats_type(type)
@@ -352,6 +356,7 @@ recipe_withinrain <- function(data, x, y, subject, name = "plot", type = "parame
       cap = if (isTRUE(stats)) paste0(name, "_caption") else "NULL"),
     "  theme_figure()",
     "  ggplot2::theme(legend.position = \"none\", panel.grid.major.x = ggplot2::element_blank())",
+    .note_layer(paste0(name, "_jitter$height"), jitter.note),
     if (orientation == "horizontal") "  ggplot2::coord_flip()"
   )
   plot <- .join_layers(paste0(name, "_plot"), layers)
@@ -361,10 +366,10 @@ recipe_withinrain <- function(data, x, y, subject, name = "plot", type = "parame
   spread <- .fill(paste(
     "# Each point moves across its lane by a fixed amount set by its place in its condition",
     "# (no random numbers), and up or down a little where values are tied, so tied values",
-    "# never line up; each subject's line joins its own points. Drawing only.",
+    "# never line up (mirrored back inside at the scale's ends); each subject's line joins its own points. Drawing only.",
     "{name}_spread <- figure_rain_spread({name}_index, {name}_jitter$width, {name}_jitter$height)",
     "{name}_data$rain_x <- {name}_position + ifelse({name}_mirror & {name}_position == 1L, 0.22, -0.22) + {name}_spread$x",
-    "{name}_data$rain_y <- {name}_data[[{ys}]] + {name}_spread$y",
+    "{name}_data$rain_y <- figure_inside({name}_data[[{ys}]] + {name}_spread$y, {name}_ends[1], {name}_ends[2])",
     sep = "\n"), name = name, ys = .lit(y))
   code <- .code(prep, "", stats_code, if (!is.null(stats_code)) "", layout, spread, "", "# 4. The figure", plot)
   .with_setup(code, setup, stats)

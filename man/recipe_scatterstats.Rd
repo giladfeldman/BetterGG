@@ -20,7 +20,8 @@ recipe_scatterstats(
   title = NULL,
   es.ci = TRUE,
   es.conf.level = 0.9,
-  setup = TRUE
+  setup = TRUE,
+  jitter.note = TRUE
 )
 }
 \arguments{

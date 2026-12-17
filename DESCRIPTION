@@ -37,7 +37,7 @@ Suggests:
     ggside,
     ggsignif,
     interactions,
-    lavaan,
+    lavaan (>= 0.7),
     paletteer,
     PMCMRplus,
     psych,

@@ -26,12 +26,13 @@ ggbetweenstats(
   es.ci = TRUE,
   es.conf.level = 0.9,
   jitter.width = NULL,
-  jitter.height = NULL
+  jitter.height = NULL,
+  jitter.note = TRUE
 )
 
 ggwithinstats(..., es.ci = TRUE, es.conf.level = 0.9)
 
-ggscatterstats(..., es.ci = TRUE, es.conf.level = 0.9)
+ggscatterstats(..., es.ci = TRUE, es.conf.level = 0.9, jitter.note = TRUE)
 
 gghistostats(..., es.ci = TRUE, es.conf.level = 0.9)
 
@@ -60,12 +61,18 @@ grouped_ggbetweenstats(
   es.ci = TRUE,
   es.conf.level = 0.9,
   jitter.width = NULL,
-  jitter.height = NULL
+  jitter.height = NULL,
+  jitter.note = TRUE
 )
 
 grouped_ggwithinstats(..., es.ci = TRUE, es.conf.level = 0.9)
 
-grouped_ggscatterstats(..., es.ci = TRUE, es.conf.level = 0.9)
+grouped_ggscatterstats(
+  ...,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
+  jitter.note = TRUE
+)
 
 grouped_gghistostats(..., es.ci = TRUE, es.conf.level = 0.9)
 
@@ -98,7 +105,8 @@ grouped_ggcorrmat(..., es.ci = TRUE, es.conf.level = 0.9)
 \code{TRUE}).}
 
 \item{es.conf.level}{Level of the two-sided interval drawn for an ANOVA's
-eta or omega squared (default \code{0.90}; see above).}
+eta or omega squared and for Cramer's V of a test of association
+(default \code{0.90}; see above).}
 
 \item{jitter.width, jitter.height}{\code{ggbetweenstats()}: the points' jitter.
 'ggstatsplot' jitters them sideways only, so tied values (a rating scale,
@@ -106,7 +114,15 @@ round amounts) line up in rows; BetterGG adds a little vertical jitter
 where values are tied (\code{jitter.height = NULL}: 0.2 of the step of a scale
 with at most 15 values, else 1.5\% of the range; \code{0} for none), keeping
 'ggstatsplot''s seed. \code{jitter.width} replaces its sideways width. Ignored
-when you give \code{point.args}. Only the drawing moves.}
+when you give \code{point.args}. Only the drawing moves, and never past the
+lowest or highest value. (\code{ggscatterstats()} jitters tied values on each
+axis by the same rule, unless you set \code{point.width.jitter} and
+\code{point.height.jitter}.)}
+
+\item{jitter.note}{\code{ggbetweenstats()}, \code{ggscatterstats()} and their grouped
+versions: print a very small note under the figure when BetterGG moved
+points where values tie ("Points jittered where values are tied;
+statistics use the raw values."; default \code{TRUE}; \code{FALSE} leaves it out).}
 
 \item{min_label_percent}{Bar and pie charts: segments below this
 percentage get no label (default 5; 0 labels every non-empty segment).}
@@ -181,7 +197,9 @@ one-sided, so a two-sided 90\% interval excludes 0 exactly when
 the model's sums of squares, keeps 'ggstatsplot''s one-sided interval,
 marked one-sided.) Cramer's V of a chi-squared test of association (also a
 one-sided test) gets the same two-sided \code{es.conf.level} interval, recomputed
-from the figure's table. Other effect sizes (d, g, r, ...) keep
+from the figure's table. (A one-way goodness-of-fit test, as in a pie or
+bar chart without \code{y}, keeps 'ggstatsplot''s interval, at its level
+and sidedness as labelled.) Other effect sizes (d, g, r, ...) keep
 'ggstatsplot''s interval at its \code{conf.level} (default 95\%). \code{\link[=bettergg_stats]{bettergg_stats()}} returns the
 redrawn interval.
 }

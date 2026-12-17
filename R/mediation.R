@@ -64,7 +64,11 @@
 #' @param ci Print the confidence intervals (default `TRUE`). With `FALSE`
 #'   the figure shows the estimates only; the intervals are still in the
 #'   `bettergg_stats` attribute and still decide which paths are dashed.
-#' @param estimates Optional data frame of estimates computed elsewhere.
+#' @param estimates Optional data frame of estimates computed elsewhere:
+#'   columns `path` (`a1`, `b1`, `cp`, `c`, `ind1`, ...), `est`, `ci.low`,
+#'   `ci.high`, and optionally `se`, `p`, `standardized` (one value for every
+#'   row) and `conf.level` (the intervals' level; it replaces `conf.level` in
+#'   the labels, with a warning if the two differ).
 #' @return A `ggplot` object with two attributes: `bettergg_stats`, a data
 #'   frame of every drawn estimate (`path`, `effect`, `est`, `se`,
 #'   `ci.low`, `ci.high`, `p`, `standardized`, `method`, `conf.level`, `n`),
@@ -413,6 +417,22 @@ mediation_table <- function(data, x, m, y, ...) {
   }
   if (!all(paste0("a", seq_len(k)) %in% e$path)) {
     stop("BetterGG: number the mediators' paths a1, b1, a2, b2, ...", call. = FALSE)
+  }
+  # the table's own interval level and scale win over the plotting defaults
+  if ("conf.level" %in% names(e)) {
+    lv <- unique(e$conf.level)
+    if (!is.numeric(lv) || length(lv) != 1L || is.na(lv) || lv <= 0 || lv >= 1) {
+      stop("BetterGG: 'estimates$conf.level' must be one level between 0 and 1 for every row.", call. = FALSE)
+    }
+    if (!isTRUE(all.equal(lv, conf.level))) {
+      warning("BetterGG: the intervals in 'estimates' are ", format(100 * lv), "%; they are labelled so, not ",
+        format(100 * conf.level), "%.", call. = FALSE)
+    }
+    conf.level <- lv
+  }
+  if ("standardized" %in% names(e) && length(unique(as.logical(e$standardized))) > 1L) {
+    stop("BetterGG: 'estimates$standardized' mixes standardized and unstandardized rows; ",
+      "give one kind.", call. = FALSE)
   }
   if (is.null(m)) m <- if (k == 1L) "M" else paste0("M", seq_len(k))
   if (length(m) != k) stop("BetterGG: 'm' names ", length(m), " mediators but 'estimates' has ", k, ".", call. = FALSE)

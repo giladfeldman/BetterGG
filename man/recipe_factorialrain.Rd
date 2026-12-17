@@ -27,7 +27,8 @@ recipe_factorialrain(
   points = NULL,
   setup = TRUE,
   jitter.width = NULL,
-  jitter.height = NULL
+  jitter.height = NULL,
+  jitter.note = TRUE
 )
 }
 \arguments{
@@ -70,8 +71,8 @@ R code as one character string.
 Returns 'ggplot2' code that draws the \code{\link[=ggfactorialrain]{ggfactorialrain()}} figure: raw
 observations and their distribution in every cell, with estimated marginal
 means and confidence intervals, the second factor by colour and the third
-by panels. The rain is jittered as in \code{\link[=ggfactorialrain]{ggfactorialrain()}}: sideways only,
-in a lane of fixed width.
+by panels. The rain is jittered as in \code{\link[=ggfactorialrain]{ggfactorialrain()}}: sideways in a
+lane of fixed width, and up or down a little where values are tied.
 }
 \examples{
 cat(recipe_factorialrain("tooth", "dose", "len", colour = "supp"))

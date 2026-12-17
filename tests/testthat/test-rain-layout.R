@@ -46,30 +46,41 @@ expect_brackets_apart <- function(p, min_share = 0.05) {
   invisible(s)
 }
 
-test_that("rain dots have one fixed size and do not shrink with ties (dots as lines, 0.2.3)", {
+test_that("rain dots: one fixed size, sideways-only jitter inside a lane left of the box (0.2.5)", {
   for (v in c("likert9", "mean4", "cont")) {
     p <- suppressWarnings(ggbetweenrain(lk, group, !!rlang::sym(v), results.subtitle = FALSE, bf.message = FALSE))
-    dots <- p$layers[[layer_of(p, "GeomDots")[1]]]
-    bw <- dots$geom_params$binwidth %||% dots$stat_params$binwidth
-    expect_true(grid::is.unit(bw), label = v)
-    expect_equal(as.numeric(bw), 1.6)
-    expect_identical(grid::unitType(bw), "mm")
-    expect_identical(dots$geom_params$overflow %||% dots$stat_params$overflow, "compress")
-    # every observation once, at its exact value
-    d <- ggplot2::ggplot_build(p)$data[[layer_of(p, "GeomDots")[1]]]
-    expect_equal(sort(d$y), sort(lk[[v]]))
+    expect_length(layer_of(p, "GeomDots"), 0L)
+    i <- layer_of(p, "GeomPoint")
+    rain <- i[vapply(i, function(k) inherits(p$layers[[k]]$position, "PositionJitter"), NA)]
+    expect_length(rain, 1L)
+    layer <- p$layers[[rain]]
+    expect_equal(layer$aes_params$size, 1.6)
+    # vertical jitter only where values are tied (owner, 0.2.5): the rule's amount
+    expect_equal(layer$position$height, jitter_bound(lk[[v]]) - 1e-9)
+    expect_equal(layer$position$seed, 1123)
+    d <- ggplot2::ggplot_build(p)$data[[rain]]
+    # every observation once, within the jitter of its value
+    expect_equal(nrow(d), length(lk[[v]]))
+    expect_near_values(d$y, lk[[v]], label = v)
+    # in its lane: group index - 0.22, +/- 0.11, never reaching the box at the index
+    centre <- round(d$x + 0.22)
+    expect_lte(max(abs(d$x - (centre - 0.22))), 0.11 + 1e-12)
+    expect_lt(max(d$x - centre), -0.1)
+    set.seed(7)
+    expect_identical(ggplot2::ggplot_build(p)$data[[rain]]$x, d$x)
   }
   # grouped panels: the same dot size in every panel
   g <- suppressWarnings(grouped_ggbetweenrain(lk, group, likert9, grouping.var = panel,
     results.subtitle = FALSE, bf.message = FALSE))
   sizes <- vapply(c(g$patches$plots, list(g)), function(p) {
-    l <- p$layers[[layer_of(p, "GeomDots")[1]]]
-    format(l$geom_params$binwidth %||% l$stat_params$binwidth)
+    k <- layer_of(p, "GeomPoint")
+    k <- k[vapply(k, function(j) inherits(p$layers[[j]]$position, "PositionJitter"), NA)]
+    format(p$layers[[k[1]]]$aes_params$size)
   }, "")
-  expect_length(unique(sizes), 1L)
-  # the recipe draws the same dots
+  expect_identical(unique(sizes), "1.6")
+  # the recipe draws the same jitter
   code <- recipe_betweenrain("lk", "group", "likert9")
-  expect_match(code, "binwidth = grid::unit(1.6, \"mm\"), overflow = \"compress\"", fixed = TRUE)
+  expect_match(code, "figure_rain_jitter <- function(values, lane, width = NULL, height = NULL)", fixed = TRUE)
 })
 
 test_that("pairwise brackets never overlap each other or the data (5 groups, all pairs)", {
@@ -159,13 +170,14 @@ test_that("centre labels: one row under the data, never over the box, cloud or a
   expect_true(all(hl$y < min(lk$mean4)))
 })
 
-test_that("within-subjects rain: tied values spread sideways, values unchanged", {
+test_that("within-subjects rain: tied values spread sideways and a little up and down", {
   w <- data.frame(id = rep(1:200, 2), cond = factor(rep(c("A", "B"), each = 200)), y = lk$likert9[1:400])
   set.seed(1)
   p <- suppressWarnings(ggwithinrain(w, cond, y, subject.id = id))
   pts <- ggplot2::ggplot_build(p)$data[[layer_of(p, "GeomPoint")[1]]]
-  expect_equal(sort(pts$y), sort(w$y))
-  a <- pts[pts$x < 1.5 & pts$y == 5, ]
+  expect_near_values(pts$y, w$y)
+  expect_gt(stats::sd(pts$y - round(pts$y)), 0.05) # ties no longer line up
+  a <- pts[pts$x < 1.5 & round(pts$y) == 5, ]
   expect_gt(length(unique(round(a$x, 6))), 10L)
   expect_true(all(pts$x[pts$x < 1.5] > 1.06)) # clear of the box (half-width 0.06)
   expect_true(all(pts$x[pts$x > 1.5] < 1.94))
@@ -252,7 +264,7 @@ test_that("subtitle numbers: fixed decimals, one-sided interval named (no 4.71e-
   sub <- paste(deparse(p$labels$subtitle), collapse = "")
   expect_no_match(sub, "[0-9]e-")
   expect_match(sub, "\".005\"", fixed = TRUE) # 0.00471 from the exact estimate; bounded: no leading zero
-  expect_match(sub, "95%, one-sided", fixed = TRUE)
+  expect_match(sub, "CI[\"90%\"]", fixed = TRUE) # two-sided 90% (0.2.5)
   # the recipe writes the same subtitle
   e <- run_recipe(recipe_betweenrain("d", "g", "y", stats = TRUE), d = d)
   expect_identical(paste(deparse(e$plot_subtitle), collapse = ""), sub)

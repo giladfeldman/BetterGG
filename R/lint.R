@@ -1,0 +1,318 @@
+#' Check a figure for clipped and overlapping text before it is saved
+#'
+#' Draws the figure off screen at its saved size (with the 'ragg' device, so
+#' text is measured in the real font) and reports:
+#'
+#' * `clipped`: text that runs past the edge of the figure, or past the edge
+#'   of its panel where the panel clips (a cut title, subtitle or label);
+#' * `overlap`: two pieces of text drawn over each other (axis labels of many
+#'   bars, sample-size labels, bracket labels);
+#' * `small_text`: text smaller than `min_size` points at the saved size;
+#' * `points_outside`: data points drawn outside their panel.
+#'
+#' [save_figure()] runs it on every figure it saves and warns (or stops, with
+#' `lint = "error"`) when it finds anything.
+#'
+#' @param plot A ggplot or patchwork object.
+#' @param width,height Saved size in inches (`width` also accepts `"single"`,
+#'   `"onehalf"`, `"double"`).
+#' @param min_size Smallest acceptable text size in points (default 6).
+#' @return A data frame with one row per problem (`check`, `text`,
+#'   `detail`); no rows when the figure is clean.
+#' @examples
+#' p <- ggbetweenstats(mtcars, cyl, mpg)
+#' figure_lint(p, "single", 3)
+#' @export
+figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
+  w <- .figure_width(width)
+  h <- height %||% (w * 3 / 4)
+  file <- tempfile(fileext = ".png")
+  old <- grDevices::dev.cur()
+  .measure_device(file, w, h, plot)
+  on.exit({
+    grDevices::dev.off()
+    if (old > 1) grDevices::dev.set(old)
+    unlink(file)
+  }, add = TRUE)
+  print(plot)
+  boxes <- .text_boxes()
+  out <- list()
+  add <- function(check, text, detail) out[[length(out) + 1L]] <<- data.frame(check = check, text = text,
+    detail = detail, stringsAsFactors = FALSE)
+  tol <- 1 / 72 # one point
+  if (nrow(boxes)) {
+    for (i in seq_len(nrow(boxes))) {
+      b <- boxes[i, ]
+      past <- c(left = b$lim_left - b$left, right = b$right - b$lim_right, bottom = b$lim_bottom - b$bottom,
+        top = b$top - b$lim_top)
+      if (any(past > tol)) {
+        add("clipped", b$text, sprintf("%s by %.1f mm (%s)", names(past)[which.max(past)], 25.4 * max(past),
+          if (b$in_panel) "panel edge" else "figure edge"))
+      }
+      if (is.finite(b$size) && b$size < min_size - 1e-6) {
+        add("small_text", b$text, sprintf("%.1f pt at the saved size (minimum %g)", b$size, min_size))
+      }
+    }
+    n <- nrow(boxes)
+    if (n > 1L) {
+      for (i in seq_len(n - 1L)) {
+        j <- (i + 1L):n
+        ox <- pmin(boxes$right[i], boxes$right[j]) - pmax(boxes$left[i], boxes$left[j])
+        oy <- pmin(boxes$top[i], boxes$top[j]) - pmax(boxes$bottom[i], boxes$bottom[j])
+        hit <- j[ox > tol & oy > tol]
+        for (k in hit) add("overlap", paste0(boxes$text[i], " | ", boxes$text[k]),
+          sprintf("overlap %.1f x %.1f mm", 25.4 * (min(boxes$right[i], boxes$right[k]) - max(boxes$left[i], boxes$left[k])),
+            25.4 * (min(boxes$top[i], boxes$top[k]) - max(boxes$bottom[i], boxes$bottom[k]))))
+      }
+    }
+  }
+  for (p in .panels_of(plot)) {
+    built <- tryCatch(suppressWarnings(ggplot2::ggplot_build(p)), error = function(e) NULL)
+    if (is.null(built)) next
+    for (k in seq_along(built$data)) {
+      if (!inherits(p$layers[[k]]$geom, "GeomPoint")) next
+      d <- built$data[[k]]
+      if (!nrow(d) || !all(c("x", "y", "PANEL") %in% names(d))) next
+      pp <- built$layout$panel_params
+      bad <- 0L
+      for (pn in unique(d$PANEL)) {
+        r <- pp[[as.integer(pn)]]
+        xr <- r$x.range %||% r$x$continuous_range
+        yr <- r$y.range %||% r$y$continuous_range
+        if (is.null(xr) || is.null(yr)) next
+        dd <- d[d$PANEL == pn, , drop = FALSE]
+        bad <- bad + sum(dd$x < xr[1] - 1e-9 | dd$x > xr[2] + 1e-9 | dd$y < yr[1] - 1e-9 | dd$y > yr[2] + 1e-9,
+          na.rm = TRUE)
+      }
+      if (bad > 0L) add("points_outside", paste("layer", k), sprintf("%d point(s) outside the panel", bad))
+    }
+  }
+  if (!length(out)) return(data.frame(check = character(), text = character(), detail = character()))
+  res <- do.call(rbind, out)
+  res[!duplicated(res), , drop = FALSE]
+}
+
+.figure_width <- function(width) {
+  sizes <- c(single = 3.5, onehalf = 5.5, double = 7.2)
+  if (is.character(width)) sizes[[match.arg(width, names(sizes))]] else width
+}
+
+.panels_of <- function(plot) {
+  if (inherits(plot, "patchwork")) {
+    c(Filter(function(p) inherits(p, "ggplot"), plot$patches$plots), if (inherits(plot, "ggplot")) list(plot))
+  } else if (inherits(plot, "ggplot")) list(plot) else list()
+}
+
+# Every text grob on the current device, one row per label, with its box and
+# the box it must stay inside (the panel where the panel clips, else the
+# device), all in inches from the device's lower left corner.
+.text_boxes <- function() {
+  grid::grid.force()
+  ls <- grid::grid.ls(grobs = TRUE, viewports = TRUE, fullNames = TRUE, print = FALSE)
+  dev <- grDevices::dev.size("in")
+  rows <- list()
+  for (i in seq_along(ls$name)) {
+    if (!startsWith(ls$name[i], "text[")) next
+    # full names are "class[name]"; paths join them with "::"
+    bare <- function(x) if (!nzchar(x)) character() else sub("^[^[]*\\[(.*)\\]$", "\\1", strsplit(x, "::", fixed = TRUE)[[1]])
+    name <- bare(ls$name[i])
+    vps <- setdiff(bare(ls$vpPath[i]), "ROOT")
+    gps <- bare(ls$gPath[i])
+    vp <- paste(vps, collapse = "::")
+    grid::upViewport(0)
+    ok <- tryCatch({
+      if (length(vps)) grid::downViewport(do.call(grid::vpPath, as.list(vps)), strict = TRUE)
+      TRUE
+    }, error = function(e) FALSE)
+    if (!ok) next
+    g <- tryCatch(grid::grid.get(do.call(grid::gPath, as.list(c(gps, name))), strict = TRUE), error = function(e) NULL)
+    if (is.null(g) || !inherits(g, "text")) next
+    labels <- g$label
+    # a formula label (a call) is one label, not one per argument
+    if (is.language(labels) && !is.expression(labels)) labels <- as.expression(list(labels))
+    n <- length(labels)
+    if (!n) next
+    in_panel <- any(startsWith(vps, "panel"))
+    lim <- c(0, 0, dev[1], dev[2])
+    if (in_panel) {
+      clip <- tryCatch(grid::current.viewport()$clip, error = function(e) NA)
+      ll <- grid::deviceLoc(grid::unit(0, "npc"), grid::unit(0, "npc"), valueOnly = TRUE)
+      ur <- grid::deviceLoc(grid::unit(1, "npc"), grid::unit(1, "npc"), valueOnly = TRUE)
+      if (isTRUE(clip) || identical(clip, "on")) lim <- c(ll$x, ll$y, ur$x, ur$y)
+    }
+    fontsize <- tryCatch(grid::get.gpar("fontsize")$fontsize, error = function(e) NA_real_)
+    gp_size <- g$gp$fontsize %||% fontsize
+    cex <- g$gp$cex %||% 1
+    x <- rep_len(g$x, n)
+    y <- rep_len(g$y, n)
+    hj <- rep_len(g$hjust %||% grid::resolveHJust(g$just, NULL), n)
+    vj <- rep_len(g$vjust %||% grid::resolveVJust(g$just, NULL), n)
+    rot <- rep_len(g$rot %||% 0, n)
+    for (k in seq_len(n)) {
+      lab <- if (is.expression(labels)) labels[k] else labels[[k]]
+      txt <- if (is.expression(lab) || is.language(lab)) {
+        paste(deparse(if (is.expression(lab)) lab[[1]] else lab, width.cutoff = 500L), collapse = "")
+      } else paste(as.character(lab), collapse = " ")
+      if (!length(txt) || is.na(txt) || !nzchar(trimws(txt))) next
+      tg <- grid::textGrob(lab, x[k], y[k], hjust = hj[k], vjust = vj[k], rot = rot[k], gp = g$gp)
+      box <- tryCatch({
+        w <- grid::deviceLoc(grid::grobX(tg, "west"), grid::grobY(tg, "west"), valueOnly = TRUE)
+        e <- grid::deviceLoc(grid::grobX(tg, "east"), grid::grobY(tg, "east"), valueOnly = TRUE)
+        s <- grid::deviceLoc(grid::grobX(tg, "south"), grid::grobY(tg, "south"), valueOnly = TRUE)
+        nn <- grid::deviceLoc(grid::grobX(tg, "north"), grid::grobY(tg, "north"), valueOnly = TRUE)
+        c(min(w$x, e$x), min(s$y, nn$y), max(w$x, e$x), max(s$y, nn$y))
+      }, error = function(e) NULL)
+      if (is.null(box) || any(!is.finite(box))) next
+      rows[[length(rows) + 1L]] <- data.frame(text = substr(txt, 1, 80), left = box[1], bottom = box[2],
+        right = box[3], top = box[4], lim_left = lim[1], lim_bottom = lim[2], lim_right = lim[3],
+        lim_top = lim[4], in_panel = in_panel, size = gp_size * cex, stringsAsFactors = FALSE)
+    }
+  }
+  grid::upViewport(0)
+  if (!length(rows)) {
+    return(data.frame(text = character(), left = numeric(), bottom = numeric(), right = numeric(), top = numeric(),
+      lim_left = numeric(), lim_bottom = numeric(), lim_right = numeric(), lim_top = numeric(),
+      in_panel = logical(), size = numeric()))
+  }
+  out <- do.call(rbind, rows)
+  # a grob reached by two paths is listed twice: keep one
+  key <- paste(out$text, round(out$left, 3), round(out$bottom, 3), round(out$right, 3), round(out$top, 3))
+  out[!duplicated(key), , drop = FALSE]
+}
+
+# Fit the title, subtitle and caption to the saved width: a title (or a text
+# subtitle/caption) too wide for its room is wrapped at word boundaries; a
+# formula subtitle or caption ('ggstatsplot''s statistics) is set smaller, down
+# to 75% of its size. The room is measured from where the text is anchored
+# (the panel or the whole plot, by the theme's *.position, and its hjust) to the
+# figure edges. What still does not fit is reported by figure_lint().
+# Each panel of a combined figure fits its own titles in its share of the
+# width and height (the grid of combine_figures(); equal shares unless the
+# layout sets widths or heights).
+.fit_panels <- function(plot, width, height) {
+  n <- length(plot)
+  if (!n) return(plot)
+  layout <- plot$patches$layout
+  dims <- tryCatch(ggplot2::wrap_dims(n, layout$nrow, layout$ncol), error = function(e) c(1L, n))
+  share <- function(sizes, k) {
+    sizes <- if (is.numeric(sizes) && length(sizes)) rep_len(sizes, k) else rep(1, k)
+    min(sizes) / sum(sizes)
+  }
+  w <- width * share(layout$widths, dims[2])
+  h <- height * share(layout$heights, dims[1])
+  for (i in seq_len(n)) {
+    p <- plot[[i]]
+    if (inherits(p, "ggplot") && !inherits(p, "patchwork")) plot[[i]] <- .fit_titles(p, w, h)
+  }
+  plot
+}
+
+# A plotmath list(a, b, c, ...) as two lines, displaystyle(atop(list(a, b),
+# list(c, ...))), cut where the longer line is shortest; the two halves of a
+# confidence interval ("[" lo, hi "]") stay together. NULL when the label is
+# not such a list.
+.split_plotmath <- function(label, measure) {
+  wrapped <- is.expression(label)
+  lab <- if (wrapped) label[[1]] else label
+  if (!is.call(lab) || !identical(lab[[1]], as.name("list")) || length(lab) < 3L) return(NULL)
+  parts <- as.list(lab)[-1]
+  k <- length(parts)
+  ci <- .ci_position(lab) # index in lab; the pair is parts[ci - 1] and parts[ci]
+  best <- NULL
+  best_width <- Inf
+  for (j in seq_len(k - 1L)) {
+    if (!is.na(ci) && j == ci - 1L) next
+    a <- as.call(c(as.name("list"), parts[seq_len(j)]))
+    b <- as.call(c(as.name("list"), parts[-seq_len(j)]))
+    w <- max(measure(a), measure(b))
+    if (w < best_width) {
+      best_width <- w
+      best <- call("displaystyle", call("atop", a, b))
+    }
+  }
+  if (is.null(best)) return(NULL)
+  if (wrapped) as.expression(best) else best
+}
+
+.fit_titles <- function(plot, width, height) {
+  if (inherits(plot, "patchwork")) return(.fit_panels(plot, width, height))
+  if (!inherits(plot, "ggplot")) return(plot)
+  old <- grDevices::dev.cur()
+  file <- tempfile(fileext = ".png")
+  .measure_device(file, width, height, plot)
+  on.exit({
+    grDevices::dev.off()
+    if (old > 1) grDevices::dev.set(old)
+    unlink(file)
+  }, add = TRUE)
+  theme <- tryCatch(ggplot2::complete_theme(plot$theme), error = function(e) ggplot2::theme_get() + plot$theme)
+  margins <- tryCatch(vapply(c(4, 2), function(i) grid::convertWidth(ggplot2::calc_element("plot.margin", theme)[i],
+    "in", valueOnly = TRUE), 0), error = function(e) c(0.08, 0.08))
+  gt <- tryCatch(ggplot2::ggplotGrob(plot), error = function(e) NULL)
+  panel <- c(margins[1], width - margins[2])
+  if (!is.null(gt)) {
+    cols <- gt$layout[grepl("^panel", gt$layout$name), c("l", "r"), drop = FALSE]
+    if (nrow(cols)) {
+      left <- grid::convertWidth(sum(gt$widths[seq_len(min(cols$l) - 1L)]), "in", valueOnly = TRUE)
+      right <- grid::convertWidth(sum(gt$widths[-seq_len(max(cols$r))]), "in", valueOnly = TRUE)
+      if (is.finite(left) && is.finite(right)) panel <- c(left, width - right)
+    }
+  }
+  measure <- function(label, el) {
+    gp <- grid::gpar(fontsize = el$size, fontfamily = el$family %||% "", fontface = el$face %||% "plain",
+      lineheight = el$lineheight %||% 0.9)
+    grid::convertWidth(grid::grobWidth(grid::textGrob(label, gp = gp)), "in", valueOnly = TRUE)
+  }
+  room <- function(slot, el) {
+    pos <- theme[[if (slot == "caption") "plot.caption.position" else "plot.title.position"]] %||% "panel"
+    span <- if (identical(pos, "plot")) c(margins[1], width - margins[2]) else panel
+    h <- el$hjust %||% 0.5
+    anchor <- span[1] + h * diff(span)
+    lo <- anchor - margins[1]
+    hi <- width - margins[2] - anchor
+    min(if (h > 0) lo / h else Inf, if (h < 1) hi / (1 - h) else Inf) - 0.03
+  }
+  for (slot in c("title", "subtitle", "caption")) {
+    label <- plot$labels[[slot]]
+    if (is.null(label) || (is.character(label) && !nzchar(label))) next
+    el <- ggplot2::calc_element(paste0("plot.", slot), theme)
+    if (is.null(el) || inherits(el, "element_blank")) next
+    avail <- room(slot, el)
+    wid <- tryCatch(measure(label, el), error = function(e) NA_real_)
+    if (!is.finite(wid) || wid <= avail) next
+    if (is.character(label)) {
+      words <- unlist(strsplit(paste(label, collapse = " "), "\n", fixed = TRUE))
+      for (chars in seq(max(nchar(words)), 10L, by = -2L)) {
+        wrapped <- paste(unlist(lapply(words, function(w) strwrap(w, chars))), collapse = "\n")
+        if (measure(wrapped, el) <= avail) break
+      }
+      plot$labels[[slot]] <- wrapped
+    } else {
+      # a statistics line too wide for the figure goes on two lines first
+      # (never splitting a confidence interval), then shrinks if still needed
+      two <- .split_plotmath(label, function(l) tryCatch(measure(l, el), error = function(e) Inf))
+      if (!is.null(two)) {
+        plot$labels[[slot]] <- two
+        label <- two
+        wid <- tryCatch(measure(label, el), error = function(e) NA_real_)
+        if (!is.finite(wid) || wid <= avail) next
+      }
+      shrink <- max(0.75, avail / wid * 0.99)
+      args <- list(ggplot2::element_text(size = el$size * shrink))
+      names(args) <- paste0("plot.", slot)
+      plot <- plot + do.call(ggplot2::theme, args)
+    }
+  }
+  plot
+}
+
+# The off-screen device text is measured on: 'ragg', as when saving, unless the
+# plot's font returns broken plotmath metrics in 'ragg' (see .ragg_plotmath_ok);
+# then R's Cairo device, the one save_figure() falls back to for that font.
+.measure_device <- function(file, width, height, plot) {
+  if (.ragg_plotmath_ok(.plot_family(plot), 96)) {
+    ragg::agg_png(file, width = width, height = height, units = "in", res = 96)
+  } else {
+    .cairo_raster("png")(file, width = width, height = height, res = 96)
+  }
+}

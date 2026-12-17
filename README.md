@@ -131,13 +131,42 @@ names wrap at 40 characters with the legend below the plot (`wrap_width`), and
 ordered factors are coloured in scale order (diverging with a neutral middle for
 an odd number of levels, sequential otherwise).
 
+## Which figure for which analysis
+
+| Design and analysis | Figure | Key arguments |
+|---|---|---|
+| One factor, between subjects (t test, ANOVA) | `ggbetweenrain()` (raincloud) or `ggbetweenstats()` (violin, box, jittered points) | `y.limits`, `pairwise.display = "letters"` |
+| One factor, within subjects | `ggwithinrain()` / `ggwithinstats()` | `subject.id` |
+| Two or three factors (factorial ANOVA) | `ggfactorialrain()` | `style = "rain"`, `"violin"` or `"means"`; `stats = TRUE` |
+| Bounded or heaped scale (1-7 ratings, $0-100) | any of the above: points move sideways only, never up or down | `y.limits = c(1, 7)` |
+| Correlation | `ggscatterstats()` | `marginal = FALSE` |
+| Binary outcome by one or two factors | `ggproportion()` (Wilson intervals) | `group`, `colour`, `success = "Yes"`, `lines`, `stats` |
+| Categorical by categorical (chi-squared) | `ggbarstats()` | |
+| Mediation | `ggmediation()`, `mediation_table()` | `model`, `boot`, `standardized` |
+| Moderation, conditional indirect effects | `ggmoderation()`, `ggcondindirect()` | `w.values`, `jn` |
+| Several figures as one | `combine_figures()` | `ncol`, `labels`, `guides` |
+
+**Effect-size intervals.** Every figure that prints an effect size prints its confidence interval.
+For F tests (eta and omega squared, partial eta squared) the interval is two-sided 90% by default,
+because the F test is one-sided: the 90% interval excludes 0 exactly when p < .05 (Lakens, 2014).
+Cramer's V (a chi-squared test, also one-sided) gets the same 90% interval.
+`es.conf.level = 0.95` gives 95%; `es.ci = FALSE` removes the intervals. Other effect sizes (d, g, r)
+use `conf.level` (95%). Effect sizes print with two decimals (APA 7).
+
+**Jitter.** Dots move sideways inside their lane and, where values are tied, a little up and down,
+so tied values never form a line (`jitter.width`, `jitter.height`; `jitter.height = 0` for none).
+Only the drawing moves. `bf.message = FALSE` removes the Bayes factor caption.
+
+**Saving.** `save_figure(plot, "fig1.png", width = "single")` wraps titles that would be clipped and
+warns about any text still clipped, overlapping or too small (`figure_lint()` runs the same check).
+
 ## Install
 
 Requires R >= 4.5 and ggstatsplot >= 1.1.2.
 
 ```r
 install.packages("remotes")
-remotes::install_github("giladfeldman/BetterGG@v0.2.2", upgrade = "never")
+remotes::install_github("giladfeldman/BetterGG@v0.2.5", upgrade = "never")
 ```
 
 To install a downloaded source checkout:

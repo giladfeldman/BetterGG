@@ -16,38 +16,28 @@ likert <- local({
     B = factor(rep(c("b1", "b2"), each = 120)))
 })
 
-test_that("factorial rain: few-valued outcomes get a small vertical jitter that never reaches the next value", {
-  real <- ggfactorialrain(likert, A, score, colour = B)
-  rec <- rplot(recipe_factorialrain("likert", "A", "score", colour = "B", name = "r"), likert = likert)
-  expect_recipe_matches(real, rec)
-  env <- run_recipe(recipe_factorialrain("likert", "A", "score", colour = "B", name = "r"), likert = likert)
-  rain <- ggplot2::ggplot_build(env$r_plot)$data[[2]]
-  off <- rain$y - env$r_data$score
-  expect_true(all(abs(off) <= 0.15 + 1e-12))
-  expect_gt(stats::sd(off), 0.05)
-  # wider sideways spread than for continuous outcomes (0.06 of a slot)
-  expect_gt(max(abs(rain$x - env$r_data$rain_position)), 0.06 * env$r_slot)
-  expect_lte(max(abs(rain$x - env$r_data$rain_position)), 0.1 * env$r_slot + 1e-12)
-  # the same jitter whatever the session's seed (fixed seed of the position)
-  set.seed(99)
-  again <- ggplot2::ggplot_build(env$r_plot)$data[[2]]
-  expect_identical(again$y, rain$y)
-  expect_identical(layer_data_of(real, "GeomPoint")$y, rain$y)
-  # half-point scale: the vertical jitter is 0.15 of the 0.5 gap
-  half <- transform(likert, score = score / 2)
-  hr <- ggplot2::ggplot_build(ggfactorialrain(half, A, score))$data[[2]]
-  expect_true(all(abs(hr$y - half$score) <= 0.075 + 1e-12))
-  expect_gt(stats::sd(hr$y - half$score), 0.01)
-})
-
-test_that("factorial rain: continuous outcomes keep a sideways-only jitter", {
+test_that("factorial rain: dots jitter inside their own lane (vertically only where tied), the same in every session (0.2.5)", {
+  # a heaped outcome (a 1-7 scale) moves a little up and down (at most 0.2 of a step), so ties
+  # never line up; the sideways spread stays in the lane
   tooth <- transform(ToothGrowth, dose = factor(dose))
-  env <- run_recipe(recipe_factorialrain("tooth", "dose", "len", colour = "supp", name = "r"), tooth = tooth)
-  rain <- ggplot2::ggplot_build(env$r_plot)$data[[2]]
-  expect_equal(rain$y, env$r_data$len)
-  expect_lte(max(abs(rain$x - env$r_data$rain_position)), 0.06 * env$r_slot + 1e-12)
-  real <- ggplot2::ggplot_build(ggfactorialrain(tooth, dose, len, colour = supp))$data[[2]]
-  expect_equal(real$y, tooth$len)
+  cases <- list(list(d = likert, x = "A", y = "score", c = "B"), list(d = tooth, x = "dose", y = "len", c = "supp"))
+  for (case in cases) {
+    real <- ggfactorialrain(case$d, !!rlang::sym(case$x), !!rlang::sym(case$y), colour = !!rlang::sym(case$c))
+    env <- run_recipe(recipe_factorialrain("d", case$x, case$y, colour = case$c, name = "r"), d = case$d)
+    expect_recipe_matches(real, rplot(recipe_factorialrain("d", case$x, case$y, colour = case$c, name = "r"), d = case$d))
+    rain <- ggplot2::ggplot_build(env$r_plot)$data[[2]]
+    expect_near_values(rain$y, env$r_data[[case$y]], label = case$y)
+    if (identical(case$y, "score")) expect_gt(stats::sd(rain$y - env$r_data$score), 0.05)
+    off <- rain$x - env$r_data$rain_position
+    expect_lte(max(abs(off)), 0.12 * env$r_slot + 1e-12)
+    expect_gt(stats::sd(off), 0.02 * env$r_slot)
+    # the lane sits left of the box (box half-width 0.1 slot) and right of the neighbour's cloud
+    expect_lt(max(rain$x - env$r_data$x_position), -0.1 * env$r_slot)
+    set.seed(99)
+    again <- ggplot2::ggplot_build(env$r_plot)$data[[2]]
+    expect_identical(again$x, rain$x)
+    expect_identical(layer_data_of(real, "GeomPoint")$x, rain$x)
+  }
 })
 
 small <- data.frame(

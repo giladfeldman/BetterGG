@@ -22,7 +22,11 @@ recipe_withinrain(
   title = NULL,
   orientation = c("vertical", "horizontal"),
   y.limits = NULL,
-  setup = TRUE
+  es.ci = TRUE,
+  es.conf.level = 0.9,
+  setup = TRUE,
+  jitter.width = NULL,
+  jitter.height = NULL
 )
 }
 \arguments{

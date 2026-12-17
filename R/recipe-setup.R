@@ -103,7 +103,7 @@ recipe_setup <- function(palette = getOption("BetterGG.palette", "nejm"), n_colo
     "    )",
     "}"
   )
-  if (isTRUE(stats)) code <- .code(code, "", .apa_p_helper_code())
+  if (isTRUE(stats)) code <- .code(code, "", .apa_p_helper_code(), "", .es_ci_code())
   code
 }
 

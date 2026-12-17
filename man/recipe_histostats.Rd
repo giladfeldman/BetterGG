@@ -20,6 +20,8 @@ recipe_histostats(
   facet = NULL,
   xlab = x,
   title = NULL,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
   setup = TRUE
 )
 }

@@ -20,7 +20,14 @@ recipe_factorialrain(
   ylab = y,
   title = NULL,
   legend.title = colour,
-  setup = TRUE
+  y.limits = NULL,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
+  style = c("rain", "violin", "means"),
+  points = NULL,
+  setup = TRUE,
+  jitter.width = NULL,
+  jitter.height = NULL
 )
 }
 \arguments{
@@ -52,6 +59,8 @@ on the sum-to-zero model) as the subtitle.}
 
 \item{legend.title}{Title of the colour legend.}
 
+\item{y.limits, es.ci, es.conf.level, style, points}{As in \code{\link[=ggfactorialrain]{ggfactorialrain()}}.}
+
 \item{setup}{Include \code{\link[=recipe_setup]{recipe_setup()}} code so the result runs on its own.}
 }
 \value{
@@ -61,9 +70,8 @@ R code as one character string.
 Returns 'ggplot2' code that draws the \code{\link[=ggfactorialrain]{ggfactorialrain()}} figure: raw
 observations and their distribution in every cell, with estimated marginal
 means and confidence intervals, the second factor by colour and the third
-by panels. With few distinct outcome values (2 to 15) the rain is also
-jittered vertically, by at most 0.15 of the smallest gap between values,
-as in \code{\link[=ggfactorialrain]{ggfactorialrain()}}.
+by panels. The rain is jittered as in \code{\link[=ggfactorialrain]{ggfactorialrain()}}: sideways only,
+in a lane of fixed width.
 }
 \examples{
 cat(recipe_factorialrain("tooth", "dose", "len", colour = "supp"))

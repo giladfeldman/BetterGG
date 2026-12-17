@@ -35,9 +35,9 @@ test_that("F5: a group keeps one colour across grouped panels", {
   g <- suppressWarnings(grouped_ggbetweenrain(d, cyl, mpg, grouping.var = am, results.subtitle = FALSE))
   colour_of <- function(panel) {
     b <- ggplot2::ggplot_build(panel)
-    dots <- b$data[[2]]
+    dots <- b$data[[2]] # rain dots sit beside their lane, so round to the lane
     lv <- sub("\n.*", "", b$layout$panel_params[[1]]$x$get_labels()) # drop "(n = ...)"
-    stats::setNames(vapply(seq_along(lv), function(i) unique(dots$fill[dots$x == i])[1], ""), lv)
+    stats::setNames(vapply(seq_along(lv), function(i) unique(dots$colour[round(dots$x) == i])[1], ""), lv)
   }
   a <- colour_of(g$patches$plots[[1]])
   b <- colour_of(g)

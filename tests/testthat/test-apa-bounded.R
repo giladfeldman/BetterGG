@@ -13,10 +13,10 @@ recipe_plot <- function(code, ...) {
 }
 
 test_that("bounded effect sizes lose the leading zero in estimate and CI; unbounded ones keep it", {
-  # omega squared (one-sided CI to 1.00, which keeps its 1)
+  # omega squared: two-sided 90% interval (0.2.5), no leading zero
   s <- lab_text(suppressWarnings(ggbetweenstats(mtcars, cyl, mpg))$labels$subtitle)
   expect_match(s, "widehat(omega[\"p\"]^2) == \".74\"", fixed = TRUE)
-  expect_match(s, "\"[\" * \".53\", \"1.00\" * \"]\"", fixed = TRUE)
+  expect_match(s, "CI[\"90%\"] ~ \"[\" * \".53\", \".84\" * \"]\"", fixed = TRUE)
   # Pearson r and its CI, negative values
   s <- lab_text(ggscatterstats(mtcars, wt, mpg, marginal = FALSE)$labels$subtitle)
   expect_match(s, "== \"-.87\"", fixed = TRUE)
@@ -24,7 +24,7 @@ test_that("bounded effect sizes lose the leading zero in estimate and CI; unboun
   # Cramer's V (CI starting at .00), Pearson's C
   s <- lab_text(suppressWarnings(ggbarstats(mtcars, am, cyl))$labels$subtitle)
   expect_match(s, "== \".46\"", fixed = TRUE)
-  expect_match(s, "\"[\" * \".00\", \".82\" * \"]\"", fixed = TRUE)
+  expect_match(s, "CI[\"90%\"] ~ \"[\" * \".00\", \".76\" * \"]\"", fixed = TRUE) # two-sided 90% (0.2.5)
   expect_match(lab_text(suppressWarnings(ggpiestats(mtcars, cyl))$labels$subtitle), "== \".26\"", fixed = TRUE)
   # rank-biserial r, epsilon squared (rank), Kendall's W
   s <- lab_text(suppressWarnings(ggbetweenstats(mtcars, am, mpg, type = "nonparametric"))$labels$subtitle)
@@ -93,10 +93,12 @@ test_that("a correlation of 1 has a two-sided interval [1, 1], not 'one-sided'",
   expect_false(grepl("one-sided", s, fixed = TRUE))
   rs <- lab_text(recipe_plot(recipe_scatterstats("perfect", "x", "y", name = "r", stats = TRUE), perfect = perfect)$labels$subtitle)
   expect_false(grepl("one-sided", rs, fixed = TRUE))
-  # control: omega squared's interval to 1 is one-sided, in the plot and the recipe
-  expect_match(lab_text(suppressWarnings(ggbetweenstats(mtcars, cyl, mpg))$labels$subtitle), "one-sided", fixed = TRUE)
-  expect_match(lab_text(recipe_plot(recipe_betweenrain("mtcars", "cyl", "mpg", name = "r", stats = TRUE))$labels$subtitle),
-    "one-sided", fixed = TRUE)
+  # omega squared's interval is now two-sided 90% (0.2.5), the same in the plot and the recipe
+  real <- lab_text(suppressWarnings(ggbetweenstats(mtcars, cyl, mpg))$labels$subtitle)
+  rec <- lab_text(recipe_plot(recipe_betweenrain("mtcars", "cyl", "mpg", name = "r", stats = TRUE))$labels$subtitle)
+  expect_match(real, "CI[\"90%\"]", fixed = TRUE)
+  expect_match(rec, "CI[\"90%\"] ~ \"[\" * \".53\", \".84\" * \"]\"", fixed = TRUE)
+  expect_false(grepl("one-sided", rec, fixed = TRUE))
 })
 
 test_that("the fixed-decimal rewrite never touches a p-value and never guesses between two results", {
@@ -231,7 +233,8 @@ test_that("BetterGG's own numbers (eta_p2, alpha, uncorrected V) never show a no
   expect_identical(e$figure_decimals(x), BetterGG:::.apa_decimals(x, bounded = TRUE))
   # partial eta squared of a term with a tiny F
   tests <- data.frame(`model term` = "a", df1 = 1, df2 = 500, F.ratio = 0.4, p.value = 0.53, check.names = FALSE)
-  expect_match(BetterGG:::.format_f_tests(tests), "ηp² = .001$")
+  f_text <- function(t) paste(deparse(BetterGG:::.factorial_env$figure_f_tests(t)), collapse = " ")
+  expect_match(f_text(tests), "eta[p]^2 ~ \"= .001,\"", fixed = TRUE)
   # each recipe that prints one of these defines the function it calls
   for (code in c(recipe_reliability("d", c("a", "b"), stats = TRUE, setup = FALSE),
     recipe_barstats("d", "x", "y", stats = TRUE, cramers_v = "uncorrected", setup = FALSE))) {
@@ -319,7 +322,7 @@ test_that("the correlation-matrix note gives the significance level without a le
 
 test_that("a tiny F, an exact signed zero and a small significance level follow the display rule", {
   tests <- data.frame(`model term` = "a", df1 = 1, df2 = 500, F.ratio = 0.0004, p.value = 0.98, check.names = FALSE)
-  expect_match(BetterGG:::.format_f_tests(tests), "F(1, 500) = 0.0004,", fixed = TRUE)
+  expect_match(paste(deparse(BetterGG:::.factorial_env$figure_f_tests(tests)), collapse = " "), "= 0.0004,", fixed = TRUE)
   e <- new.env(); eval(parse(text = BetterGG:::.apa_decimals_code("figure_number", bounded = FALSE)), e)
   expect_identical(e$figure_number(c(0.0004, 12.345, -0.001)), BetterGG:::.apa_decimals(c(0.0004, 12.345, -0.001)))
   expect_identical(e$figure_number(c(0.0004, 12.345, -0.001)), c("0.0004", "12.35", "-0.001"))

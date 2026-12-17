@@ -10,7 +10,9 @@ save_figure(
   width = "double",
   height = NULL,
   dpi = 600,
-  family = NULL
+  family = NULL,
+  fit = TRUE,
+  lint = c("warn", "error", "off")
 )
 }
 \arguments{
@@ -26,9 +28,20 @@ save_figure(
 
 \item{family}{Font family to use for all text, e.g. \code{"Arial"}; \code{NULL}
 keeps the plot's own font.}
+
+\item{fit}{Fit the title, subtitle and caption to the saved width (default
+\code{TRUE}): a title too wide is wrapped at word boundaries and starts at the
+figure's left edge; a statistics subtitle or caption too wide is set
+smaller (down to 75\% of its size). Nothing else changes.}
+
+\item{lint}{After fitting, check the figure at its saved size with
+\code{\link[=figure_lint]{figure_lint()}} (clipped or overlapping text, text below 6 pt, points
+outside the panel): \code{"warn"} (default) warns and saves, \code{"error"} stops
+without saving, \code{"off"} skips the check.}
 }
 \value{
-The file path, invisibly.
+The file path, invisibly, with the lint report as attribute
+\code{"lint"}.
 }
 \description{
 Widths follow the common journal column sizes: \code{"single"} 3.5 in (89 mm),

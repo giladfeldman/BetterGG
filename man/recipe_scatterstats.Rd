@@ -18,6 +18,8 @@ recipe_scatterstats(
   xlab = x,
   ylab = y,
   title = NULL,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
   setup = TRUE
 )
 }

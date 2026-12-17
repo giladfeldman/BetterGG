@@ -25,7 +25,7 @@ recipe_histostats <- function(data, x, name = "plot", type = "parametric", stats
                               test.value = 0, alternative = "two.sided", conf.level = 0.95,
                               bf.message = FALSE, tr = 0.2,
                               binwidth = NULL, weights = NULL, facet = NULL, xlab = x,
-                              title = NULL, setup = TRUE) {
+                              title = NULL, es.ci = TRUE, es.conf.level = 0.90, setup = TRUE) {
   .check_name1(data = data, x = x, weights = weights, facet = facet)
   .check_prefix(name)
   .check_conf(conf.level)
@@ -94,6 +94,7 @@ recipe_histostats <- function(data, x, name = "plot", type = "parametric", stats
       "{name}_caption <- figure_apa_p({name}_bayes$expression[[1]], NULL, {name}_bayes)", sep = "\n") else "{name}_caption <- NULL",
     sep = "\n"), name = name, X = v$X, tv = .num(test.value), type = .lit(type), conf = .num(conf.level),
     tr = .num(tr), alt = .lit(match.arg(alternative, c("two.sided", "greater", "less")))) else NULL
+  if (isTRUE(stats)) stats_code <- .code(stats_code, .es_ci_lines(name, es.ci, es.conf.level, caption = TRUE))
   weight_aes <- if (is.null(weights)) "" else paste0(", weight = ", .sym(weights))
   layers <- c(
     .fill("ggplot2::ggplot({name}_data, ggplot2::aes(x = {X}{w}))", name = name, X = v$X, w = weight_aes),
@@ -146,7 +147,7 @@ recipe_histostats <- function(data, x, name = "plot", type = "parametric", stats
 #' @export
 recipe_scatterstats <- function(data, x, y, name = "plot", type = "parametric", stats = FALSE,
                                 conf.level = 0.95, bf.message = FALSE, tr = 0.2, marginal = TRUE,
-                                xlab = x, ylab = y, title = NULL, setup = TRUE) {
+                                xlab = x, ylab = y, title = NULL, es.ci = TRUE, es.conf.level = 0.90, setup = TRUE) {
   .check_name1(data = data, x = x, y = y)
   .check_prefix(name)
   .check_conf(conf.level)
@@ -156,7 +157,12 @@ recipe_scatterstats <- function(data, x, y, name = "plot", type = "parametric", 
   prep <- do.call(.fill, c(list(paste(
     "# 1. Data: rows with both {xs} and {ys}.",
     "{name}_data <- {data}[!is.na({data}[[{xs}]]) & !is.na({data}[[{ys}]]), , drop = FALSE]",
-    sep = "\n")), v))
+    "# Jitter for tied values only: 0.2 of the step of a scale with at most 15 values, else 1.5%",
+    "# of the range; values without ties are not moved. Drawing only.",
+    "{jitter_code}",
+    "{name}_jitter_x <- figure_rain_jitter({name}_data[[{xs}]], 0)$height",
+    "{name}_jitter_y <- figure_rain_jitter({name}_data[[{ys}]], 0)$height",
+    sep = "\n")), c(v, list(jitter_code = .rain_jitter_code()))))
   stats_code <- if (isTRUE(stats)) do.call(.fill, c(list(paste(
     "# Statistics (statsExpressions): correlation test; p-values in APA style.",
     "{name}_test <- statsExpressions::corr_test({name}_data, x = {X}, y = {Y}, type = {type},",
@@ -167,10 +173,12 @@ recipe_scatterstats <- function(data, x, y, name = "plot", type = "parametric", 
       "  conf.level = {conf})",
       "{name}_caption <- figure_apa_p({name}_bayes$expression[[1]], NULL, {name}_bayes)", sep = "\n") else "{name}_caption <- NULL",
     sep = "\n")), v)) else NULL
+  if (isTRUE(stats)) stats_code <- .code(stats_code, .es_ci_lines(name, es.ci, es.conf.level, caption = TRUE))
   layers <- c(
     .fill("ggplot2::ggplot({name}_data, ggplot2::aes(x = {X}, y = {Y}))", name = name, X = v$X, Y = v$Y),
-    "  # observations",
-    "  ggplot2::geom_point(position = ggplot2::position_jitter(width = 0, height = 0), size = 3, alpha = 0.4, stroke = 0)",
+    "  # observations; tied values jittered a little both ways (fixed seed), so they never stack in rows",
+    .fill(paste0("  ggplot2::geom_point(position = ggplot2::position_jitter(width = {name}_jitter_x, height = {name}_jitter_y, seed = 1123),\n",
+      "    size = 2, alpha = 0.4, stroke = 0)"), name = name),
     .fill("  # linear fit with its {pct}% confidence band", pct = .num(100 * conf.level)),
     .fill(paste0("  ggplot2::geom_smooth(method = \"lm\", formula = y ~ x, level = {conf}, linewidth = 1.5,\n",
       "    colour = \"blue\", na.rm = TRUE)"), conf = v$conf),
@@ -331,7 +339,7 @@ recipe_corrmat <- function(data, vars, name = "plot", type = "parametric", p.adj
 #' @export
 recipe_barstats <- function(data, x, y, name = "plot", counts = NULL, stats = FALSE, type = "parametric",
                             paired = FALSE, conf.level = 0.95, xlab = y, legend.title = x,
-                            title = NULL, weights = NULL, facet = NULL, setup = TRUE,
+                            title = NULL, weights = NULL, facet = NULL, es.ci = TRUE, es.conf.level = 0.90, setup = TRUE,
                             cramers_v = c("bias-corrected", "uncorrected"), min_label_percent = 5,
                             wrap_width = 40) {
   cramers_v <- match.arg(cramers_v)
@@ -344,6 +352,8 @@ recipe_barstats <- function(data, x, y, name = "plot", counts = NULL, stats = FA
     min_label_percent = min_label_percent, wrap_width = wrap_width)
   stats_code <- if (isTRUE(stats)) .categorical_stats(name, x, y, type, paired, conf.level, two_way = TRUE,
     uncorrected_v = cramers_v == "uncorrected") else NULL
+  if (isTRUE(stats)) stats_code <- .code(stats_code, .es_ci_lines(name, es.ci, es.conf.level, caption = FALSE,
+    table = paste0("table(", name, "_data[[", .lit(x), "]], ", name, "_data[[", .lit(y), "]])")))
   layers <- c(
     .fill("ggplot2::ggplot({name}_cells, ggplot2::aes(x = {Y}, y = perc, fill = {X}))", name = name, X = .sym(x), Y = .sym(y)),
     "  # 100% stacked bars",
@@ -356,9 +366,6 @@ recipe_barstats <- function(data, x, y, name = "plot", counts = NULL, stats = FA
       "    na.rm = TRUE, show.legend = FALSE, alpha = 1, fill = \"white\", family = figure_font)"), X = .sym(x)),
     "  theme_figure()",
     "  ggplot2::theme(panel.grid.major.x = ggplot2::element_blank())",
-    .fill(paste0("  (if ({name}_many) ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1),
-",
-      "    plot.margin = ggplot2::margin(5.5, 5.5, 5.5, {name}_left_room)))"), name = name),
     .fill("  ggplot2::guides(fill = ggplot2::guide_legend(title = {lt}))", lt = .lit(legend.title)),
     .fill("  ggplot2::scale_fill_manual(values = {name}_fills, name = \"\", drop = FALSE, labels = {name}_wrap)", name = name),
     "  # a long category name: the legend goes below the plot, one entry per row",
@@ -368,7 +375,7 @@ recipe_barstats <- function(data, x, y, name = "plot", counts = NULL, stats = FA
     if (isTRUE(stats)) c(
       "  # proportion test in each bar",
       .fill(paste0("  ggplot2::geom_text(data = {name}_bar_tests, ggplot2::aes(x = {Y}, y = 1.05, label = p_label, fill = NULL),\n",
-        "    size = 2.8, parse = TRUE)"), name = name, Y = .sym(y))
+        "    size = {name}_p_size, parse = TRUE)"), name = name, Y = .sym(y))
     ),
     "  # group sizes under the bars",
     .fill(paste0("  ggplot2::geom_text(data = {name}_sizes, ggplot2::aes(x = {Y}, y = -0.05, label = N, fill = NULL),\n",
@@ -378,15 +385,12 @@ recipe_barstats <- function(data, x, y, name = "plot", counts = NULL, stats = FA
       sub = if (isTRUE(stats)) paste0("figure_statistics(", name, "_subtitle)") else "NULL")
   )
   many <- .fill(paste(
-    "# Bar labels wrap: up to six bars share about 70 characters (at least 10 each);",
-    "# more bars are angled and wrap at {ww}. With many bars the group sizes get smaller.",
+    "# Bar labels wrap (also after a colon, slash or underscore): the bars share about 70",
+    "# characters of axis. With many bars the group sizes and bar tests are set smaller.",
     "{name}_ticks <- levels(factor({name}_cells[[{ys}]]))",
-    "{name}_many <- length({name}_ticks) > 6L",
-    "{name}_axis_width <- if ({name}_many) {ww} else max(10, min({ww}, floor(70 / length({name}_ticks))))",
+    "{name}_axis_width <- max(6, min({ww}, floor(70 / length({name}_ticks))))",
     "{name}_size <- max(2.5, min(4, 24 / length({name}_ticks)))",
-    "# room on the left for the first angled label (about 4 pt per character of its longest line)",
-    "{name}_first <- strsplit({name}_wrap({name}_ticks[1], {name}_axis_width), \"\\n\", fixed = TRUE)[[1]]",
-    "{name}_left_room <- max(5.5, 4 * max(nchar({name}_first)) - 30)",
+    "{name}_p_size <- max(2.5, min(2.8, 0.7 * {name}_size))",
     sep = "\n"), name = name, ys = .lit(y), ww = .num(wrap_width))
   code <- .code(prep, "", stats_code, if (!is.null(stats_code)) "", "# 3. The figure", many,
     .join_layers(paste0(name, "_plot"), layers))
@@ -412,7 +416,7 @@ recipe_barstats <- function(data, x, y, name = "plot", counts = NULL, stats = FA
 #' @export
 recipe_piestats <- function(data, x, y = NULL, name = "plot", counts = NULL, stats = FALSE,
                             type = "parametric", paired = FALSE, conf.level = 0.95,
-                            legend.title = x, title = NULL, max_labels = Inf, weights = NULL, setup = TRUE,
+                            legend.title = x, title = NULL, max_labels = Inf, weights = NULL, es.ci = TRUE, es.conf.level = 0.90, setup = TRUE,
                             cramers_v = c("bias-corrected", "uncorrected"), min_label_percent = 5,
                             wrap_width = 40) {
   cramers_v <- match.arg(cramers_v)
@@ -425,6 +429,8 @@ recipe_piestats <- function(data, x, y = NULL, name = "plot", counts = NULL, sta
     min_label_percent = min_label_percent, wrap_width = wrap_width)
   stats_code <- if (isTRUE(stats)) .categorical_stats(name, x, y, type, paired, conf.level, two_way = !is.null(y),
     uncorrected_v = cramers_v == "uncorrected") else NULL
+  if (isTRUE(stats)) stats_code <- .code(stats_code, .es_ci_lines(name, es.ci, es.conf.level, caption = FALSE,
+    table = if (is.null(y)) NULL else paste0("table(", name, "_data[[", .lit(x), "]], ", name, "_data[[", .lit(y), "]])")))
   label_layer <- .fill(paste0("ggplot2::geom_label(ggplot2::aes(label = label, group = {X}), position = ggplot2::position_fill(vjust = 0.5),\n",
     "    fill = \"white\", alpha = 1, na.rm = TRUE, show.legend = FALSE, family = figure_font)"), X = .sym(x))
   layers <- c(

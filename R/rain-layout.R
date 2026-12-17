@@ -64,8 +64,53 @@
     "    rows[i] <- if (length(below)) max(rows[below]) + 1L else 1L",
     "  }",
     "  rows",
-    "}"
+    "}",
+    "",
+    .rain_jitter_code()
   ), collapse = "\n")
+}
+
+# The rain jitter rule, one text for the package and the recipes. Points move
+# sideways inside a lane of fixed width and, where values are tied (a rating
+# scale, round amounts), a little up and down too, so ties show as a small
+# cloud and never as a line: on a scale of at most 15 values, up to 0.2 of the
+# step between values (a point never reaches the next value); with more
+# values, up to 1.5% of the range. Values without ties are not moved
+# vertically. jitter.width / jitter.height set either amount (0 = none). The
+# seed of the jitter is fixed, so every run draws the same picture without
+# touching the session's random numbers. Only the drawing moves: every
+# statistic uses the exact values.
+.rain_jitter_code <- function() {
+  paste(c(
+    "# Rain jitter, the same in every figure: sideways inside a lane of fixed width and,",
+    "# where values are tied, a little up and down (at most 0.2 of the step of a short",
+    "# scale, or 1.5% of the range), so tied values never line up. Drawing only.",
+    "figure_rain_jitter <- function(values, lane, width = NULL, height = NULL) {",
+    "  values <- values[is.finite(values)]",
+    "  if (is.null(height)) {",
+    "    levels <- sort(unique(values))",
+    "    height <- if (length(levels) < 2L || !anyDuplicated(values)) 0 else",
+    "      if (length(levels) <= 15L) 0.2 * min(diff(levels)) else 0.015 * diff(range(levels))",
+    "  }",
+    "  list(width = if (is.null(width)) lane else width, height = height)",
+    "}",
+    "# Within subjects: a fixed spread by each point's place in its condition (a",
+    "# two-dimensional low-discrepancy sequence, no random numbers), so each subject's",
+    "# line still joins its own points.",
+    "figure_rain_spread <- function(index, width, height) list(",
+    "  x = (((index * 0.7548776662) %% 1) - 0.5) * 2 * width,",
+    "  y = (((index * 0.5698402910) %% 1) - 0.5) * 2 * height)"
+  ), collapse = "\n")
+}
+
+.check_jitter <- function(jitter.width, jitter.height) {
+  for (nm in c("jitter.width", "jitter.height")) {
+    v <- get(nm)
+    if (!is.null(v) && (!is.numeric(v) || length(v) != 1L || !is.finite(v) || v < 0)) {
+      stop("BetterGG: '", nm, "' must be NULL (automatic) or one number >= 0.", call. = FALSE)
+    }
+  }
+  invisible(TRUE)
 }
 
 .rain_layout_env <- local({

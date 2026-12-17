@@ -1,3 +1,59 @@
+# BetterGG 0.2.5
+
+Publication figures: confidence intervals on every effect size, rain that never forms lines,
+figures that fit their saved size, and new figure types (grouped proportions, mediation and
+moderation, multi-panel figures). Every drawn statistic is still 'ggstatsplot''s, 'effectsize''s
+or the model's own.
+
+- **Effect-size intervals you control.** New `es.ci = TRUE` and `es.conf.level = 0.90` in every
+  'ggstatsplot' wrapper, the rainclouds and `ggfactorialrain()`. The F test is one-sided, so
+  'effectsize' gives eta and omega squared a one-sided interval ending at 1.00; BetterGG draws the
+  two-sided 90% interval instead (Lakens, 2014: its lower bound is the same number and it excludes 0
+  exactly when p < .05), from the F test 'ggstatsplot' stored, and only after checking that the
+  recomputed estimate equals the printed one (a repeated-measures omega squared keeps its one-sided
+  interval). Cramer's V of a chi-squared test (also one-sided) gets the same two-sided 90%
+  interval, recomputed from the table. `es.conf.level = 0.95` gives 95%. Other effect sizes
+  (d, g, r) keep 'ggstatsplot''s `conf.level` (95%). `es.ci = FALSE` removes every interval from the subtitle and
+  the Bayes caption. (The Bayes caption itself: `bf.message = FALSE`, as in 'ggstatsplot'.)
+- **`ggfactorialrain()` subtitle**: each term's F test now carries partial eta squared with its
+  interval (`effectsize::F_to_eta2()`, two-sided, `es.conf.level`), two decimals as APA 7 and
+  every other effect size (more only where two would show a nonzero value as .00); terms are named by the axis and legend titles ("Dose x Supplement"), one line each. New
+  `style = "rain"` (default), `"violin"` (violin, box and jittered points) or `"means"` (means with
+  95% CIs only; `points = TRUE` adds faint raw points); `y.limits` sets the response scale with
+  whole-number breaks. New `bettergg_stats(plot)` returns the tests, intervals and cell means drawn.
+- **Dots never form lines.** The rain is now jittered points (`geom_point`, fixed seed 1123, no
+  random-number use in the session) inside a lane left of the box, and where values are tied (a
+  rating scale, round amounts) also a little up and down: at most 0.2 of the step of a scale with up
+  to 15 values (a dot never reaches the next value), else 1.5% of the range. New `jitter.width` and
+  `jitter.height` set either amount (`jitter.height = 0`: every dot at its exact value). Same rule in
+  every raincloud, `ggfactorialrain()`, the points of `ggbetweenstats()` (which 'ggstatsplot' jitters
+  sideways only) and every recipe. Only the drawing moves: every statistic uses the exact values. Old dot-layout `rain.args` (binwidth,
+  layout, ...) warn and are ignored. The 'beeswarm' dependency is gone.
+- **Figures fit their saved size.** `save_figure(fit = TRUE)` wraps a title or caption that is wider
+  than the figure and puts a statistics subtitle on two lines (never splitting an interval), panel by
+  panel in a combined figure. New `figure_lint(plot, width, height)` lists text clipped at the edge,
+  overlapping text and text below the minimum size; `save_figure(lint = "warn")` runs it on every
+  saved figure (`"error"` stops, `"off"` skips).
+- **New `combine_figures()`**: several figures in one, with bold panel letters (A, B, ...), a legend
+  shared by panels drawn once, an optional overall title and one text size.
+- **`ggproportion()` for factorial designs**: new `colour` (second factor), `success` (the category
+  counted, e.g. "Yes"), `style = "point"` (point and Wilson interval per condition, the default with
+  `colour`), `lines` and `stats` (one omnibus chi-squared test by condition with Cramer's V and its
+  interval, from `statsExpressions::contingency_table()` as in `ggbarstats()`; no per-condition
+  tests).
+- **Mediation and moderation figures**: new `ggmediation()` (path diagram with a, b, c, c' and the
+  bootstrap indirect effect, each with its interval), `mediation_table()`, `ggmoderation()` (simple
+  slopes, optional Johnson-Neyman region) and `ggcondindirect()` (conditional indirect effect).
+- **Stacked bars with many groups** (`ggbarstats()`, `recipe_barstats()`): bar labels wrap to the
+  room each bar has (also after ":", "/" or "_", and then every label breaks the same way); group
+  sizes and per-bar tests get smaller with many bars, so 9 bars no longer overlap.
+- **Scatter** (`ggscatterstats()`): 'ggstatsplot''s colours and fit line with smaller dots (size 2);
+  tied values (round amounts, a rating scale) are jittered a little both ways by the same rule as
+  the rain, so they no longer stack in rows; data without ties (aggregated points) are drawn
+  exactly. `point.width.jitter` / `point.height.jitter` you set are kept. A `position` inside
+  `point.args` is refused with a message (it broke deep inside 'ggstatsplot').
+- `CITATION.cff`: the title's closing quote.
+
 # BetterGG 0.2.4
 
 Raincloud consistency (`ggbetweenrain()`, `ggwithinrain()`, their `grouped_*` versions and

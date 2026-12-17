@@ -8,29 +8,63 @@ ggproportion(
   data,
   x,
   group = NULL,
+  colour = NULL,
+  success = NULL,
+  style = NULL,
+  lines = FALSE,
+  stats = FALSE,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
   weights = NULL,
   conf.level = 0.95,
   xlab = NULL,
   ylab = NULL,
   title = NULL,
+  legend.title = NULL,
   wrap_width = 40
 )
 }
 \arguments{
 \item{data}{A data frame.}
 
-\item{x}{The 0/1 column (bare or quoted); FALSE/TRUE is read as 0/1. Any
-other value is an error.}
+\item{x}{The outcome column (bare or quoted): 0/1 or FALSE/TRUE, or any
+two-category column with \code{success} naming the category counted. Any other
+value is an error.}
 
-\item{group}{Optional grouping column (bare or quoted): one bar per level.}
+\item{group}{Optional grouping column (bare or quoted): one estimate per level,
+on the x axis.}
+
+\item{colour}{Optional second grouping column (bare or quoted): its levels sit
+side by side in each group, in different colours and point shapes.}
+
+\item{success}{The value of \code{x} counted as a 1 (for example \code{"Yes"}); \code{NULL}
+(default) when \code{x} is 0/1 or FALSE/TRUE.}
+
+\item{style}{\code{"bar"} or \code{"point"}; default \code{"point"} with a \code{colour}
+factor, else \code{"bar"}.}
+
+\item{lines}{With \code{style = "point"} and a \code{colour} factor, join each
+level of \code{colour} across the groups (default \code{FALSE}).}
+
+\item{stats}{Print the omnibus chi-squared test and Cramer's V in the
+subtitle (default \code{FALSE}).}
+
+\item{es.ci}{Show the confidence interval of Cramer's V (default \code{TRUE}).}
+
+\item{es.conf.level}{Level of Cramer's V's two-sided interval (default
+\code{0.90}: the chi-squared test is one-sided, so the 90\% interval excludes 0
+exactly when p < .05; Lakens, 2014).}
 
 \item{weights}{Optional column of frequency weights. An error if a weight
-is negative, or if a group's weights sum to 0 (no weighted cases).}
+is negative, or if a group's weights sum to 0 (no weighted cases). No
+statistics with weights.}
 
-\item{conf.level}{Confidence level of the intervals.}
+\item{conf.level}{Confidence level of the Wilson intervals (default 0.95).}
 
 \item{xlab, ylab, title}{Axis titles and plot title; \code{ylab} defaults to
-\code{paste0("\% with ", x, " = 1")}.}
+\code{paste0("\% with ", x, " = 1")} (\code{paste0("\% ", success)} with \code{success}).}
+
+\item{legend.title}{Title of the \code{colour} legend (default: its name).}
 
 \item{wrap_width}{Wrap group labels at this many characters.}
 }
@@ -38,12 +72,18 @@ is negative, or if a group's weights sum to 0 (no weighted cases).}
 A \code{ggplot} object.
 }
 \description{
-For a 0/1 (or FALSE/TRUE) variable: the proportion of 1s as a bar with
-its Wilson score confidence interval, one bar per level of \code{group} when
-given. The caption names the interval. Use it instead of a histogram,
-which shows a 0/1 variable as two spikes.
+For a 0/1 (or FALSE/TRUE, or two-category) variable: the proportion of 1s
+with its Wilson score confidence interval, one estimate per level of
+\code{group} (and of \code{colour}, for a factorial design). The caption names the
+interval. Use it instead of a histogram, which shows a 0/1 variable as two
+spikes, and instead of a stacked bar chart when the design has two factors.
 }
 \details{
+\code{style = "bar"} draws bars with error bars; \code{style = "point"} (the default
+with a \code{colour} factor) draws a point and its interval, the levels of
+\code{colour} side by side in each group, with \code{lines = TRUE} joining the levels
+of \code{colour} across groups (an interaction plot of percentages).
+
 The Wilson score interval for \code{k} ones out of \code{n} (with
 \code{z = qnorm(1 - (1 - conf.level) / 2)}) is centred at
 \verb{(p + z^2 / (2n)) / (1 + z^2 / n)} with half-width
@@ -52,9 +92,16 @@ it is the interval of \code{\link[stats:prop.test]{stats::prop.test()}} without 
 Weights count as frequency weights: \code{k} and \code{n} are sums of weights (as
 when each row is repeated by its weight).
 
+With \code{stats = TRUE} the subtitle gives one omnibus test: the
+chi-squared test of the outcome by condition (every combination of \code{group}
+and \code{colour} is one condition), with Cramer's V and its confidence interval,
+from \code{statsExpressions::contingency_table()}, the function \code{\link[=ggbarstats]{ggbarstats()}}
+uses; there are no tests per condition.
+
 The figure is drawn by running the code \code{\link[=recipe_proportion]{recipe_proportion()}} writes, so
 the function and the recipe always draw the same figure.
 }
 \examples{
 ggproportion(mtcars, am, group = cyl)
+ggproportion(mtcars, am, group = cyl, colour = vs, lines = TRUE, stats = TRUE)
 }

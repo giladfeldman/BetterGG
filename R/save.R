@@ -18,13 +18,34 @@
 #' @param dpi Resolution for raster formats (default 600).
 #' @param family Font family to use for all text, e.g. `"Arial"`; `NULL`
 #'   keeps the plot's own font.
-#' @return The file path, invisibly.
+#' @param fit Fit the title, subtitle and caption to the saved width (default
+#'   `TRUE`): a title too wide is wrapped at word boundaries and starts at the
+#'   figure's left edge; a statistics subtitle or caption too wide is set
+#'   smaller (down to 75% of its size). Nothing else changes.
+#' @param lint After fitting, check the figure at its saved size with
+#'   [figure_lint()] (clipped or overlapping text, text below 6 pt, points
+#'   outside the panel): `"warn"` (default) warns and saves, `"error"` stops
+#'   without saving, `"off"` skips the check.
+#' @return The file path, invisibly, with the lint report as attribute
+#'   `"lint"`.
 #' @export
-save_figure <- function(plot, file, width = "double", height = NULL, dpi = 600, family = NULL) {
-  sizes <- c(single = 3.5, onehalf = 5.5, double = 7.2)
-  w <- if (is.character(width)) sizes[[match.arg(width, names(sizes))]] else width
+save_figure <- function(plot, file, width = "double", height = NULL, dpi = 600, family = NULL,
+                        fit = TRUE, lint = c("warn", "error", "off")) {
+  lint <- match.arg(lint)
+  w <- .figure_width(width)
   h <- height %||% (w * 3 / 4)
   if (!is.null(family)) plot <- .set_family(plot, family)
+  if (isTRUE(fit)) plot <- .fit_titles(plot, w, h)
+  report <- NULL
+  if (lint != "off") {
+    report <- figure_lint(plot, w, h)
+    if (nrow(report)) {
+      msg <- paste0("BetterGG: ", basename(file), " at ", w, " x ", h, " in: ",
+        paste0(report$check, ": ", report$text, " (", report$detail, ")", collapse = "; "))
+      if (lint == "error") stop(msg, call. = FALSE)
+      warning(msg, call. = FALSE)
+    }
+  }
   ext <- tolower(tools::file_ext(file))
   device <- switch(ext,
     pdf = grDevices::cairo_pdf,
@@ -42,7 +63,7 @@ save_figure <- function(plot, file, width = "double", height = NULL, dpi = 600, 
     device <- .cairo_raster(if (ext %in% c("tif", "tiff")) "tiff" else if (ext == "png") "png" else "jpeg")
   }
   ggplot2::ggsave(file, plot, device = device, width = w, height = h, units = "in", dpi = dpi)
-  invisible(file)
+  invisible(structure(file, lint = report))
 }
 
 # The font family a plot's theme text uses ("" = the device default).

@@ -15,13 +15,21 @@ recipe_proportion(
   ylab = NULL,
   title = NULL,
   wrap_width = 40,
-  setup = TRUE
+  es.ci = TRUE,
+  es.conf.level = 0.9,
+  setup = TRUE,
+  colour = NULL,
+  success = NULL,
+  style = NULL,
+  lines = FALSE,
+  stats = FALSE,
+  legend.title = colour
 )
 }
 \arguments{
 \item{data}{Name of the data frame, as text.}
 
-\item{x}{Name of the 0/1 column.}
+\item{x}{Name of the outcome column.}
 
 \item{group}{Optional name of a grouping column.}
 
@@ -41,7 +49,29 @@ characters (default 40); a longer category name puts the legend below
 the plot. An ordered factor \code{x} is coloured in scale order (see
 \code{\link[=ggbarstats]{ggbarstats()}}).}
 
+\item{es.ci}{Show the confidence interval of Cramer's V (default \code{TRUE}).}
+
+\item{es.conf.level}{Level of Cramer's V's two-sided interval (default
+\code{0.90}: the chi-squared test is one-sided, so the 90\% interval excludes 0
+exactly when p < .05; Lakens, 2014).}
+
 \item{setup}{Include \code{\link[=recipe_setup]{recipe_setup()}} code so the result runs on its own.}
+
+\item{colour}{Optional name of a second grouping column.}
+
+\item{success}{The value of \code{x} counted as a 1 (for example \code{"Yes"}); \code{NULL}
+(default) when \code{x} is 0/1 or FALSE/TRUE.}
+
+\item{style}{\code{"bar"} or \code{"point"}; default \code{"point"} with a \code{colour}
+factor, else \code{"bar"}.}
+
+\item{lines}{With \code{style = "point"} and a \code{colour} factor, join each
+level of \code{colour} across the groups (default \code{FALSE}).}
+
+\item{stats}{Show the test result as the subtitle and, for three or more
+groups, the significant pairwise comparisons (default \code{FALSE}).}
+
+\item{legend.title}{Legend title.}
 }
 \value{
 R code as one character string.

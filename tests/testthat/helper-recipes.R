@@ -77,3 +77,9 @@ expect_recipe_matches <- function(real, recipe, ...) {
   testthat::expect(length(diffs) == 0L, paste(c("recipe differs from BetterGG:", diffs), collapse = "\n  "))
   invisible(diffs)
 }
+
+# Largest vertical move the jitter rule allows for these values (0 without ties).
+jitter_bound <- function(values) BetterGG:::.rain_layout_env$figure_rain_jitter(values, 0)$height + 1e-9
+expect_near_values <- function(drawn, values, ...) {
+  expect_lte(max(abs(sort(drawn) - sort(values))), jitter_bound(values), ...)
+}

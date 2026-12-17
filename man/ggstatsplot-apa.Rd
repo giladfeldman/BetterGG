@@ -21,42 +21,92 @@
 \alias{grouped_ggcorrmat}
 \title{'ggstatsplot' functions with APA styling}
 \usage{
-ggbetweenstats(...)
+ggbetweenstats(
+  ...,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
+  jitter.width = NULL,
+  jitter.height = NULL
+)
 
-ggwithinstats(...)
+ggwithinstats(..., es.ci = TRUE, es.conf.level = 0.9)
 
-ggscatterstats(...)
+ggscatterstats(..., es.ci = TRUE, es.conf.level = 0.9)
 
-gghistostats(...)
+gghistostats(..., es.ci = TRUE, es.conf.level = 0.9)
 
-ggdotplotstats(...)
+ggdotplotstats(..., es.ci = TRUE, es.conf.level = 0.9)
 
-ggpiestats(..., min_label_percent = 5, wrap_width = 40)
+ggpiestats(
+  ...,
+  min_label_percent = 5,
+  wrap_width = 40,
+  es.ci = TRUE,
+  es.conf.level = 0.9
+)
 
-ggbarstats(..., min_label_percent = 5, wrap_width = 40)
+ggbarstats(
+  ...,
+  min_label_percent = 5,
+  wrap_width = 40,
+  es.ci = TRUE,
+  es.conf.level = 0.9
+)
 
-ggcoefstats(...)
+ggcoefstats(..., es.ci = TRUE, es.conf.level = 0.9)
 
-grouped_ggbetweenstats(...)
+grouped_ggbetweenstats(
+  ...,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
+  jitter.width = NULL,
+  jitter.height = NULL
+)
 
-grouped_ggwithinstats(...)
+grouped_ggwithinstats(..., es.ci = TRUE, es.conf.level = 0.9)
 
-grouped_ggscatterstats(...)
+grouped_ggscatterstats(..., es.ci = TRUE, es.conf.level = 0.9)
 
-grouped_gghistostats(...)
+grouped_gghistostats(..., es.ci = TRUE, es.conf.level = 0.9)
 
-grouped_ggdotplotstats(...)
+grouped_ggdotplotstats(..., es.ci = TRUE, es.conf.level = 0.9)
 
-grouped_ggpiestats(..., min_label_percent = 5, wrap_width = 40)
+grouped_ggpiestats(
+  ...,
+  min_label_percent = 5,
+  wrap_width = 40,
+  es.ci = TRUE,
+  es.conf.level = 0.9
+)
 
-grouped_ggbarstats(..., min_label_percent = 5, wrap_width = 40)
+grouped_ggbarstats(
+  ...,
+  min_label_percent = 5,
+  wrap_width = 40,
+  es.ci = TRUE,
+  es.conf.level = 0.9
+)
 
-ggcorrmat(...)
+ggcorrmat(..., es.ci = TRUE, es.conf.level = 0.9)
 
-grouped_ggcorrmat(...)
+grouped_ggcorrmat(..., es.ci = TRUE, es.conf.level = 0.9)
 }
 \arguments{
 \item{...}{Passed to the 'ggstatsplot' function of the same name.}
+
+\item{es.ci}{Print the confidence intervals of the effect sizes (default
+\code{TRUE}).}
+
+\item{es.conf.level}{Level of the two-sided interval drawn for an ANOVA's
+eta or omega squared (default \code{0.90}; see above).}
+
+\item{jitter.width, jitter.height}{\code{ggbetweenstats()}: the points' jitter.
+'ggstatsplot' jitters them sideways only, so tied values (a rating scale,
+round amounts) line up in rows; BetterGG adds a little vertical jitter
+where values are tied (\code{jitter.height = NULL}: 0.2 of the step of a scale
+with at most 15 values, else 1.5\% of the range; \code{0} for none), keeping
+'ggstatsplot''s seed. \code{jitter.width} replaces its sideways width. Ignored
+when you give \code{point.args}. Only the drawing moves.}
 
 \item{min_label_percent}{Bar and pie charts: segments below this
 percentage get no label (default 5; 0 labels every non-empty segment).}
@@ -118,6 +168,22 @@ palette (\code{hcl.colors(n, "Dark 3")}) when they have more categories than it
 has colours (before, more than 8 categories under the NEJM palette was an
 error).
 }
+
+\strong{Confidence intervals of effect sizes.} Every effect size printed in a
+subtitle carries its confidence interval; \code{es.ci = FALSE} removes the
+intervals (subtitle and caption). The interval of an ANOVA's eta or omega
+squared is drawn two-sided at \code{es.conf.level} (default 90\%), recomputed
+with 'effectsize' from the F test 'ggstatsplot' ran: the F test is
+one-sided, so a two-sided 90\% interval excludes 0 exactly when
+\emph{p} < .05 and its lower bound equals the one-sided 95\% bound
+'ggstatsplot' prints, while its upper bound is informative instead of 1.00
+(Lakens, 2014). (A repeated-measures omega squared, whose estimate needs
+the model's sums of squares, keeps 'ggstatsplot''s one-sided interval,
+marked one-sided.) Cramer's V of a chi-squared test of association (also a
+one-sided test) gets the same two-sided \code{es.conf.level} interval, recomputed
+from the figure's table. Other effect sizes (d, g, r, ...) keep
+'ggstatsplot''s interval at its \code{conf.level} (default 95\%). \code{\link[=bettergg_stats]{bettergg_stats()}} returns the
+redrawn interval.
 }
 \examples{
 library(BetterGG)

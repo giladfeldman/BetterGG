@@ -5,14 +5,88 @@
 # 'ggstatsplot' is enough to get its fixes.
 .wrap <- function(name) {
   force(name)
-  function(...) {
-    res <- .call_ggstatsplot(name, sys.call(), parent.frame())
+  if (sub("^grouped_", "", name) == "ggbetweenstats") {
+    own <- c(.es_own_args, "jitter.width", "jitter.height")
+    return(function(..., es.ci = TRUE, es.conf.level = 0.90, jitter.width = NULL, jitter.height = NULL) {
+      .check_own_args(names(rlang::enquos(...)), own, name)
+      .check_es_args(es.ci, es.conf.level)
+      .check_jitter(jitter.width, jitter.height)
+      res <- .call_ggstatsplot(name, sys.call(), parent.frame(), drop = own)
+      plot <- .jitter_points(res$plot, res$given, jitter.width, jitter.height)
+      plot <- .place_all(plot, labels = FALSE, horizontal = FALSE, letters = res$letters, alpha = res$alpha)
+      .finish(plot, res$given, es.ci, es.conf.level)
+    })
+  }
+  function(..., es.ci = TRUE, es.conf.level = 0.90) {
+    .check_own_args(names(rlang::enquos(...)), .es_own_args, name)
+    .check_es_args(es.ci, es.conf.level)
+    res <- .call_ggstatsplot(name, sys.call(), parent.frame(), drop = .es_own_args)
     plot <- res$plot
     if (sub("^grouped_", "", name) %in% c("ggbetweenstats", "ggwithinstats")) {
       plot <- .place_all(plot, labels = FALSE, horizontal = FALSE, letters = res$letters, alpha = res$alpha)
     }
-    .finish(plot, res$given)
+    .finish(plot, res$given, es.ci, es.conf.level)
   }
+}
+
+# ggscatterstats' points: 'ggstatsplot' does not jitter them (point.width.jitter
+# and point.height.jitter default to 0), so tied values (round amounts, a rating
+# scale) stack in rows or columns. Where the user set neither, each axis whose
+# values are tied gets the rain's rule (0.2 of the step of a scale with at most
+# 15 values, else 1.5% of the range); untied values (aggregated data) are not
+# moved. The jitter's seed is fixed (1123), as in the recipe. Only the drawing moves.
+.jitter_scatter <- function(plot, given) {
+  set_w <- "point.width.jitter" %in% given
+  set_h <- "point.height.jitter" %in% given
+  if (set_w && set_h) return(plot)
+  rule <- .rain_layout_env$figure_rain_jitter
+  one <- function(p) {
+    if (!inherits(p, "ggplot") || is.null(p$mapping$x) || is.null(p$mapping$y)) return(p)
+    xs <- p$data[[rlang::as_name(p$mapping$x)]]
+    ys <- p$data[[rlang::as_name(p$mapping$y)]]
+    p$layers <- lapply(p$layers, function(l) {
+      if (!inherits(l$geom, "GeomPoint") || !inherits(l$position, "PositionJitter")) return(l)
+      old <- l$position
+      new <- ggplot2::ggproto(NULL, l)
+      new$position <- ggplot2::position_jitter(
+        width = if (set_w) old$width else rule(xs, 0)$height,
+        height = if (set_h) old$height else rule(ys, 0)$height, seed = 1123) # fixed: reproducible, as the recipe
+      new
+    })
+    p
+  }
+  if (inherits(plot, "patchwork")) plot$patches$plots <- lapply(plot$patches$plots, one)
+  one(plot)
+}
+
+# ggbetweenstats' points: 'ggstatsplot' jitters them sideways only, so tied
+# values (a rating scale, round amounts) line up in rows. The same rule as the
+# rain adds a little vertical jitter where values are tied (jitter.height),
+# keeping 'ggstatsplot''s own seed and dodge; jitter.width replaces its width.
+# Points the user styled through point.args are left alone.
+.jitter_points <- function(plot, given, jitter.width = NULL, jitter.height = NULL) {
+  if ("point.args" %in% given) {
+    if (!is.null(jitter.width) || !is.null(jitter.height)) {
+      warning("BetterGG: point.args is given, so jitter.width and jitter.height are ignored.", call. = FALSE)
+    }
+    return(plot)
+  }
+  one <- function(p) {
+    if (!inherits(p, "ggplot") || is.null(p$mapping$y)) return(p)
+    values <- p$data[[rlang::as_name(p$mapping$y)]]
+    p$layers <- lapply(p$layers, function(l) {
+      if (!inherits(l$geom, "GeomPoint") || !inherits(l$position, "PositionJitterdodge")) return(l)
+      old <- l$position
+      jit <- .rain_layout_env$figure_rain_jitter(values, old$jitter.width, jitter.width, jitter.height)
+      new <- ggplot2::ggproto(NULL, l)
+      new$position <- ggplot2::position_jitterdodge(jitter.width = jit$width, jitter.height = jit$height,
+        dodge.width = old$dodge.width, seed = old$seed)
+      new
+    })
+    p
+  }
+  if (inherits(plot, "patchwork")) plot$patches$plots <- lapply(plot$patches$plots, one)
+  one(plot)
 }
 
 # Rebuild the call for ggstatsplot and evaluate it in the user's frame.
@@ -34,6 +108,11 @@
     for (nm in setdiff(names(style), given)) call[[nm]] <- style[[nm]]
   }
   if (sub("^grouped_", "", name) == "ggbetweenstats") .warn_var_equal(call, env)
+  if (sub("^grouped_", "", name) == "ggscatterstats" && "point.args" %in% names(call) &&
+    "position" %in% names(eval(call$point.args, env))) {
+    stop("BetterGG: ggscatterstats() sets the point position itself; instead of point.args = ",
+      "list(position = ...), use point.width.jitter = and point.height.jitter =.", call. = FALSE)
+  }
   # pairwise.display = "letters" (BetterGG's own value): ggstatsplot computes
   # every pair ("all"); the brackets are then replaced by letters.
   letters <- FALSE
@@ -48,6 +127,7 @@
   if (styled && sub("^grouped_", "", name) == "ggbetweenstats" && !"point.args" %in% given) {
     plot <- .soften_points(plot)
   }
+  if (sub("^grouped_", "", name) == "ggscatterstats") plot <- .jitter_scatter(plot, given)
   list(plot = plot, given = c(given, if (styled) ".bgg_styled"), letters = letters, alpha = alpha)
 }
 
@@ -136,12 +216,15 @@
       boxplot.args = list(width = 0.22, alpha = 0, linewidth = 0.35, na.rm = TRUE)
     )),
     ggwithinstats = centre,
+    # scatter: 'ggstatsplot''s colours and fit line, smaller points (owner's choice, 0.2.5);
+    # tied values are jittered both ways afterwards (.jitter_scatter)
+    ggscatterstats = list(point.args = list(size = 2, alpha = 0.4, stroke = 0)),
     list()
   )
 }
 
 # Palette (unless the user chose one), font of in-panel text, APA p-values.
-.finish <- function(plot, given) {
+.finish <- function(plot, given, es.ci = TRUE, es.conf.level = 0.90) {
   palette <- getOption("BetterGG.palette", "nejm")
   if (!any(c("palette", "package") %in% given)) {
     # greyscale: fill the violins in grey so groups differ by shade
@@ -150,6 +233,7 @@
   }
   if (".bgg_styled" %in% given && !identical(bgg_font(), "")) plot <- .set_family(plot, bgg_font())
   if (isTRUE(getOption("BetterGG.apa", TRUE))) plot <- .corr_cells_apa(apa_p(plot))
+  plot <- .es_ci(plot, es.ci, es.conf.level)
   plot <- .note_double_adjustment(plot)
   .side_counts_unlabelled(.crosses_under(plot))
 }
@@ -276,7 +360,34 @@
 #'   has colours (before, more than 8 categories under the NEJM palette was an
 #'   error).
 #'
+#' **Confidence intervals of effect sizes.** Every effect size printed in a
+#' subtitle carries its confidence interval; `es.ci = FALSE` removes the
+#' intervals (subtitle and caption). The interval of an ANOVA's eta or omega
+#' squared is drawn two-sided at `es.conf.level` (default 90%), recomputed
+#' with 'effectsize' from the F test 'ggstatsplot' ran: the F test is
+#' one-sided, so a two-sided 90% interval excludes 0 exactly when
+#' \emph{p} < .05 and its lower bound equals the one-sided 95% bound
+#' 'ggstatsplot' prints, while its upper bound is informative instead of 1.00
+#' (Lakens, 2014). (A repeated-measures omega squared, whose estimate needs
+#' the model's sums of squares, keeps 'ggstatsplot''s one-sided interval,
+#' marked one-sided.) Cramer's V of a chi-squared test of association (also a
+#' one-sided test) gets the same two-sided `es.conf.level` interval, recomputed
+#' from the figure's table. Other effect sizes (d, g, r, ...) keep
+#' 'ggstatsplot''s interval at its `conf.level` (default 95%). [bettergg_stats()] returns the
+#' redrawn interval.
+#'
 #' @param ... Passed to the 'ggstatsplot' function of the same name.
+#' @param es.ci Print the confidence intervals of the effect sizes (default
+#'   `TRUE`).
+#' @param es.conf.level Level of the two-sided interval drawn for an ANOVA's
+#'   eta or omega squared (default `0.90`; see above).
+#' @param jitter.width,jitter.height `ggbetweenstats()`: the points' jitter.
+#'   'ggstatsplot' jitters them sideways only, so tied values (a rating scale,
+#'   round amounts) line up in rows; BetterGG adds a little vertical jitter
+#'   where values are tied (`jitter.height = NULL`: 0.2 of the step of a scale
+#'   with at most 15 values, else 1.5% of the range; `0` for none), keeping
+#'   'ggstatsplot''s seed. `jitter.width` replaces its sideways width. Ignored
+#'   when you give `point.args`. Only the drawing moves.
 #' @param min_label_percent Bar and pie charts: segments below this
 #'   percentage get no label (default 5; 0 labels every non-empty segment).
 #' @param wrap_width Bar and pie charts: wrap category labels at this many

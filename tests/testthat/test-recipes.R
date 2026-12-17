@@ -114,7 +114,9 @@ test_that("ggfactorialrain means and F tests come from the full factorial model"
   expect_equal(sort(built$data[[5]]$y), sort(ref$emmean))
   # Type III F of the interaction, independently from drop1 on sum contrasts.
   anova3 <- drop1(model, scope = ~ dose:supp, test = "F")
-  expect_match(plot$labels$subtitle, paste0("dose \u00d7 supp: F(2, 54) = ", formatC(anova3$`F value`[2], format = "f", digits = 2)), fixed = TRUE)
+  sub <- gsub("\\s+", " ", paste(deparse(plot$labels$subtitle), collapse = " "))
+  expect_match(sub, "\"dose \u00d7 supp:\" ~ italic(F) * \"(2, 54) = ", fixed = TRUE)
+  expect_match(sub, paste0("(2, 54) = ", formatC(anova3$`F value`[2], format = "f", digits = 2), ","), fixed = TRUE)
   expect_error(ggfactorialrain(tooth, dose, len, colour = supp, means = ref[1:2, ]), NA)
   expect_error(ggfactorialrain(tooth, dose, len, stats = TRUE, means = ref), "needs the model")
   expect_error(ggfactorialrain(transform(tooth, one = "x"), dose, len, colour = one), "two observed levels")
@@ -552,22 +554,23 @@ test_that("faceted histogram: mean labels sit in headroom above the bars, beside
   expect_true(all(ifelse(lab$x < mid, lab$hjust < 0.5, lab$hjust > 0.5)))
 })
 
-test_that("many or long category labels are angled; many bars get smaller group sizes (d-1afbc3)", {
+test_that("many or long category labels wrap to the room each bar has; many bars get smaller group sizes (d-1afbc3, 0.2.5)", {
   set.seed(5)
   lv <- paste("category label", 1:12)
   d <- data.frame(a = factor(sample(c("p", "q"), 300, TRUE)), b = factor(sample(lv, 300, TRUE), levels = lv))
-  angle <- function(p) p$theme$axis.text.x$angle %||% 0
+  ticks <- function(p) ggplot2::ggplot_build(p)$layout$panel_params[[1]]$x$get_labels()
   many <- run_recipe(recipe_barstats("d", "a", "b"), d = d)$plot_plot
-  expect_equal(angle(many), 45)
+  expect_null(many$theme$axis.text.x$angle) # no angled labels: they wrap
+  expect_true(all(grepl("\n", ticks(many), fixed = TRUE)))
+  # each line fits the bar's share of about 70 characters
+  expect_true(all(nchar(unlist(strsplit(ticks(many), "\n", fixed = TRUE))) <= nchar("category")))
   sizes <- many$layers[[length(many$layers)]]
   expect_lt(sizes$aes_params$size, 4)
   few <- run_recipe(recipe_barstats("mtcars", "am", "cyl"), mtcars = mtcars)$plot_plot
-  expect_equal(angle(few), 0)
-  expect_equal(few$layers[[length(few$layers)]]$aes_params$size, 4)
-  f <- data.frame(y = rnorm(120), A = factor(sample(c("very long condition label one",
-    "very long condition label two", "another quite long label"), 120, TRUE)))
-  expect_equal(angle(run_recipe(recipe_factorialrain("f", "A", "y"), f = f)$plot_plot), 45)
-  expect_equal(angle(run_recipe(recipe_factorialrain("tooth", "dose", "len"), tooth = tooth)$plot_plot), 0)
+  expect_false(any(grepl("\n", ticks(few), fixed = TRUE)))
+  # the real figure wraps the same way
+  real <- suppressWarnings(ggbarstats(d, a, b))
+  expect_identical(ticks(real), ticks(many))
 })
 
 test_that("Bayesian raincloud, column g: an existing x_group column does not collide, and Bayes bars draw without p.value warnings (review 0.2.2)", {
@@ -610,7 +613,7 @@ test_that("bar charts: group-size labels shrink with the number of bars, not wit
   lv <- c("strongly disagree", "disagree", "somewhat disagree", "neutral", "somewhat agree", "agree", "strongly agree")
   d <- data.frame(g = factor(sample(c("a", "b"), 200, TRUE)), cat = factor(sample(lv, 200, TRUE), levels = lv))
   p <- run_recipe(recipe_barstats("d", "g", "cat"), d = d)$plot_plot
-  expect_equal(p$theme$axis.text.x$angle, 45) # long labels are still angled
+  expect_null(p$theme$axis.text.x$angle) # long labels wrap instead of angling (0.2.5)
   expect_gt(p$layers[[length(p$layers)]]$aes_params$size, 3) # but seven bars keep readable sizes
 })
 

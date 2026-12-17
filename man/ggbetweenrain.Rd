@@ -13,7 +13,11 @@ ggbetweenrain(
   box.args = list(),
   rain.args = list(),
   orientation = c("vertical", "horizontal"),
-  y.limits = NULL
+  y.limits = NULL,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
+  jitter.width = NULL,
+  jitter.height = NULL
 )
 
 ggwithinrain(
@@ -22,7 +26,11 @@ ggwithinrain(
   box.args = list(),
   rain.args = list(),
   orientation = c("vertical", "horizontal"),
-  y.limits = NULL
+  y.limits = NULL,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
+  jitter.width = NULL,
+  jitter.height = NULL
 )
 
 grouped_ggbetweenrain(
@@ -35,7 +43,11 @@ grouped_ggbetweenrain(
   box.args = list(),
   rain.args = list(),
   orientation = c("vertical", "horizontal"),
-  y.limits = NULL
+  y.limits = NULL,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
+  jitter.width = NULL,
+  jitter.height = NULL
 )
 
 grouped_ggwithinrain(
@@ -48,7 +60,11 @@ grouped_ggwithinrain(
   box.args = list(),
   rain.args = list(),
   orientation = c("vertical", "horizontal"),
-  y.limits = NULL
+  y.limits = NULL,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
+  jitter.width = NULL,
+  jitter.height = NULL
 )
 }
 \arguments{
@@ -57,9 +73,7 @@ grouped_ggwithinrain(
 
 \item{cloud.args, box.args, rain.args}{Lists of arguments for the cloud
 (\code{\link[ggdist:stat_slab]{ggdist::stat_slab()}}), the box (\code{\link[ggplot2:geom_boxplot]{ggplot2::geom_boxplot()}}) and the rain
-(\code{\link[ggdist:stat_dots]{ggdist::stat_dots()}} for between-subjects, in a beeswarm layout that
-keeps every dot at its exact value; \code{\link[ggplot2:geom_point]{ggplot2::geom_point()}} for
-within-subjects, where the points stay linked by their subject lines).}
+(\code{\link[ggplot2:geom_point]{ggplot2::geom_point()}}, e.g. \code{list(size = 2, alpha = 0.4)}).}
 
 \item{orientation}{\code{"vertical"} (default, like 'ggstatsplot') or
 \code{"horizontal"} (groups on the y axis, clouds above the rain).}
@@ -70,6 +84,19 @@ scale) and the brackets and labels are placed outside it. Use this
 instead of adding \code{scale_y_continuous(limits = ...)}, which removes every
 bracket above the limits (and the pairwise note). An error if the data
 run outside it.}
+
+\item{es.ci, es.conf.level}{Confidence intervals of the effect sizes: see
+\link{ggstatsplot-apa} (\code{es.ci = FALSE} prints none; an ANOVA's eta or omega
+squared gets a two-sided 90\% interval by default).}
+
+\item{jitter.width}{Half-width of the rain's sideways jitter, in units of the
+distance between groups (default \code{NULL}: 0.11, a lane clear of the box and
+the neighbouring cloud).}
+
+\item{jitter.height}{Half-height of the vertical jitter, in units of the
+outcome (default \code{NULL}: automatic, only where values are tied: 0.2 of the
+step of a scale with at most 15 values, else 1.5\% of the range; \code{0} draws
+every point at its exact value).}
 
 \item{data, grouping.var, plotgrid.args, annotation.args}{As in
 \code{\link[ggstatsplot:grouped_ggbetweenstats]{ggstatsplot::grouped_ggbetweenstats()}}: one raincloud per level of
@@ -91,10 +118,15 @@ The statistics are not recomputed here: 'ggstatsplot' builds the plot and
 only its drawing layers are replaced, so every number on the plot is the
 number 'ggstatsplot' reports for the same call.
 
-\strong{Layout.} The rain dots have one size (1.6 mm) in every group and panel;
-a long stack of tied values (a rating scale) overlaps its dots instead of
-shrinking them (change with \code{rain.args = list(binwidth = grid::unit(2, "mm"))}). Within-subjects points are spread a little sideways (at most
-0.08) so tied values show as a row of points; values never move. The
+\strong{Layout.} The rain is jittered inside a lane of fixed width beside the
+box (the same in every figure, so it never reaches the neighbouring group's
+cloud) and, where values are tied (a rating scale, round amounts), a little
+up and down, so ties show as a small cloud and never as a line
+(\code{jitter.width}, \code{jitter.height}). Only the drawing moves; every statistic
+uses the exact values. The jitter's seed is fixed, so every run draws the
+same picture and the session's random numbers are not touched.
+Within-subjects points are spread by their place in the condition (no
+random numbers), and each subject's line joins its own points. The
 labels of the group centres (ggstatsplot's own) sit in one row under the
 data, every second one a row lower when the groups are close. Pairwise
 brackets sit in rows above the data: brackets that share no group share a

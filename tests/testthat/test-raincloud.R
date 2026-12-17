@@ -17,8 +17,9 @@ test_that("between-subjects raincloud: identical statistics, raincloud layers", 
 
   g <- geoms(rain)
   expect_false("GeomViolin" %in% g)
-  expect_true(all(c("GeomSlabinterval", "GeomDotsinterval", "GeomBoxplot", "GeomSignif", "GeomText") %in% g) ||
-    all(c("GeomSlab", "GeomDots", "GeomBoxplot", "GeomSignif", "GeomText") %in% g))
+  expect_true(all(c("GeomPoint", "GeomBoxplot", "GeomSignif", "GeomText") %in% g) &&
+    any(c("GeomSlab", "GeomSlabinterval") %in% g))
+  expect_false(any(grepl("Dots", g)))
   # centrality labels are ggstatsplot's own
   lab <- function(p) Filter(function(l) inherits(l$geom, c("GeomLabelRepel", "GeomText")), p$layers)[[1]]$data$expression
   expect_identical(lab(rain), lab(orig))
@@ -107,16 +108,14 @@ test_that("an unexpected plot structure stops instead of drawing something wrong
   expect_error(BetterGG:::.to_raincloud(p, FALSE, list(), list(), list(), "vertical"), "unexpected")
 })
 
-test_that("between-subjects rain dots sit at the exact data values (no binning)", {
+test_that("between-subjects rain dots sit within the jitter of their values (no binning)", {
   set.seed(42)
   p <- suppressWarnings(ggbetweenrain(mtcars, cyl, mpg))
-  dots <- Filter(function(l) grepl("Dots", class(l$geom)[1]), p$layers)[[1]]
-  layout <- dots$geom_params$layout %||% dots$stat_params$layout %||% "bin"
-  for (cy in unique(mtcars$cyl)) {
-    y <- mtcars$mpg[mtcars$cyl == cy]
-    d <- ggdist::bin_dots(x = 0, y = y, binwidth = 0.8, layout = layout, side = "left", orientation = "vertical")
-    expect_equal(sort(d$y), sort(y), tolerance = 0, label = paste("cyl", cy, "layout", layout))
-  }
+  d <- ggplot2::ggplot_build(p)$data[[2]]
+  expect_true(inherits(p$layers[[2]]$position, "PositionJitter"))
+  expect_near_values(d$y, mtcars$mpg)
+  p0 <- suppressWarnings(ggbetweenrain(mtcars, cyl, mpg, jitter.height = 0))
+  expect_equal(sort(ggplot2::ggplot_build(p0)$data[[2]]$y), sort(mtcars$mpg), tolerance = 0)
 })
 
 test_that("every observation appears once in the rain", {
@@ -124,14 +123,14 @@ test_that("every observation appears once in the rain", {
   b <- ggplot2::ggplot_build(suppressWarnings(ggbetweenrain(mtcars, cyl, mpg)))
   dots <- b$data[[2]]
   expect_equal(nrow(dots), nrow(mtcars))
-  expect_equal(sort(dots$y), sort(mtcars$mpg))
+  expect_near_values(dots$y, mtcars$mpg)
 
   d2 <- dplyr::filter(ggstatsplot::bugs_long, condition %in% c("HDHF", "LDLF"))
   set.seed(42)
   w <- suppressWarnings(ggwithinrain(d2, condition, desire, subject.id = subject))
   pts <- ggplot2::ggplot_build(w)$data[[which(vapply(w$layers, function(l) class(l$geom)[1], "") == "GeomPoint")[1]]]
   expect_equal(nrow(pts), nrow(w$data))
-  expect_equal(sort(pts$y), sort(w$data$desire))
+  expect_near_values(pts$y, w$data$desire)
 })
 
 test_that("mirror keeps its sides even when the user passes cloud.args", {
@@ -149,8 +148,8 @@ test_that("greyscale raincloud: rain dots take the darker outline greys, not the
   withr::local_options(BetterGG.palette = "grey")
   p <- suppressWarnings(ggbetweenrain(mtcars, cyl, mpg, results.subtitle = FALSE))
   b <- ggplot2::ggplot_build(p)
-  dots <- b$data[[which(vapply(p$layers, function(l) inherits(l$geom, "GeomDots") || grepl("Dots", class(l$geom)[1]), TRUE))[1]]]
-  expect_setequal(toupper(unique(dots$fill)), toupper(bgg_palette("grey", 3, "colour")))
+  dots <- b$data[[2]] # the rain: jittered points
+  expect_setequal(toupper(unique(dots$colour)), toupper(bgg_palette("grey", 3, "colour")))
   # the cloud keeps the light fill greys
   slab <- b$data[[1]]
   expect_setequal(toupper(unique(slab$fill)), toupper(bgg_palette("grey", 3, "fill")))
@@ -158,7 +157,7 @@ test_that("greyscale raincloud: rain dots take the darker outline greys, not the
   e <- new.env(); e$mtcars <- mtcars
   eval(parse(text = recipe_betweenrain("mtcars", "cyl", "mpg")), e)
   rb <- ggplot2::ggplot_build(e$plot_plot)
-  expect_setequal(toupper(unique(rb$data[[2]]$fill)), toupper(bgg_palette("grey", 3, "colour")))
+  expect_setequal(toupper(unique(rb$data[[2]]$colour)), toupper(bgg_palette("grey", 3, "colour")))
 })
 
 test_that("raincloud with its own x title draws without a staged-fill warning (rain dots filled with their colour)", {

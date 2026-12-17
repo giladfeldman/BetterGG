@@ -30,7 +30,8 @@
 
 # Layout code: axis breaks, the row of centre labels, the bracket rows and the
 # brackets themselves.
-.rain_layout_block <- function(name, x, y, levels, stats, orientation, y.limits) {
+.rain_layout_block <- function(name, x, y, levels, stats, orientation, y.limits, jitter = FALSE,
+                               jitter.width = NULL, jitter.height = NULL) {
   if (!is.null(y.limits) && (!is.numeric(y.limits) || length(y.limits) != 2L || anyNA(y.limits) ||
     y.limits[1] >= y.limits[2])) {
     stop("BetterGG recipe: 'y.limits' must be two increasing numbers, e.g. c(1, 7).", call. = FALSE)
@@ -56,6 +57,9 @@
       "{name}_breaks <- figure_axis_breaks({name}_values, {name}_limits)",
       "{name}_span <- range(c({name}_breaks, if (is.null({name}_limits)) range({name}_values) else {name}_limits))"
     ),
+    if (jitter) paste0(name, "_jitter <- figure_rain_jitter(", name, "_values, 0.11, ",
+      if (is.null(jitter.width)) "NULL" else .num(jitter.width), ", ",
+      if (is.null(jitter.height)) "NULL" else .num(jitter.height), ")"),
     if (isTRUE(stats)) fill(
       "{name}_rows <- integer()",
       "if (!is.null({name}_shown) && nrow({name}_shown)) {",

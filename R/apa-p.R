@@ -44,7 +44,7 @@ apa_p_value <- function(p, digits = 3L) {
 #' Effect sizes that cannot exceed 1 lose the zero before the decimal point,
 #' in the estimate and its confidence interval (APA 7th ed., 6.36):
 #' correlations (r, rho, rank-biserial r), R-squared, eta/omega/epsilon
-#' squared, Cramer's V, phi, Pearson's C and Kendall's W (`r = -.87`,
+#' squared, Cramer's V, phi, Pearson's C and Kendall's W (*r* = -.87,
 #' `[.53, 1.00]`). Cohen's d, Hedges' g, xi, t, F, BF and n keep it.
 #' [ggcorrmat()] cells are written the same way (`-.87`, `.10`).
 #'

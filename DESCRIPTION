@@ -1,6 +1,6 @@
 Package: BetterGG
 Title: APA-Style Additions to 'ggstatsplot'
-Version: 0.2.4
+Version: 0.2.5
 Authors@R:
     person("Gilad", "Feldman", email = "giladfel@gmail.com", role = c("aut", "cre"))
 Description: An add-on layer for 'ggstatsplot'. Loads after 'ggstatsplot' and
@@ -19,7 +19,6 @@ Depends:
 Imports:
     ragg,
     systemfonts,
-    beeswarm,
     dplyr,
     emmeans,
     ggdist,
@@ -30,12 +29,15 @@ Imports:
     tools,
     utils,
     grid,
-    patchwork
+    patchwork,
+    effectsize
 Suggests:
     car,
     ggrepel,
     ggside,
     ggsignif,
+    interactions,
+    lavaan,
     paletteer,
     PMCMRplus,
     psych,

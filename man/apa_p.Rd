@@ -32,7 +32,7 @@ sizes count: a correlation of 1 keeps its two-sided interval \verb{[1.00, 1.00]}
 Effect sizes that cannot exceed 1 lose the zero before the decimal point,
 in the estimate and its confidence interval (APA 7th ed., 6.36):
 correlations (r, rho, rank-biserial r), R-squared, eta/omega/epsilon
-squared, Cramer's V, phi, Pearson's C and Kendall's W (\code{r = -.87},
+squared, Cramer's V, phi, Pearson's C and Kendall's W (\emph{r} = -.87,
 \verb{[.53, 1.00]}). Cohen's d, Hedges' g, xi, t, F, BF and n keep it.
 \code{\link[=ggcorrmat]{ggcorrmat()}} cells are written the same way (\code{-.87}, \code{.10}).
 

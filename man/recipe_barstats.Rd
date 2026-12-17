@@ -19,6 +19,8 @@ recipe_barstats(
   title = NULL,
   weights = NULL,
   facet = NULL,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
   setup = TRUE,
   cramers_v = c("bias-corrected", "uncorrected"),
   min_label_percent = 5,

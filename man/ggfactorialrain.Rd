@@ -17,7 +17,14 @@ ggfactorialrain(
   xlab = NULL,
   ylab = NULL,
   title = NULL,
-  legend.title = NULL
+  legend.title = NULL,
+  y.limits = NULL,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
+  style = c("rain", "violin", "means"),
+  points = NULL,
+  jitter.width = NULL,
+  jitter.height = NULL
 )
 }
 \arguments{
@@ -35,12 +42,52 @@ ggfactorialrain(
 \item{conf.level}{Confidence level of the intervals.}
 
 \item{stats}{Show the model's type III F tests (each term dropped from
-the sum-to-zero model, \code{\link[stats:drop1]{stats::drop1()}}) as the subtitle (default \code{FALSE}).}
+the sum-to-zero model, \code{\link[stats:drop1]{stats::drop1()}}) as the subtitle (default
+\code{FALSE}): one line per term with \emph{F}, \emph{p}, partial eta squared
+and its two-sided confidence interval (\code{\link[effectsize:F_to_eta2]{effectsize::F_to_eta2()}}).
+Three decimals without a zero before the point; a nonzero partial eta
+squared below .0005 reads "< .001".}
 
-\item{xlab, ylab, title, legend.title}{Labels.}
+\item{xlab, ylab, title, legend.title}{Labels. The subtitle names each
+factor by its axis or legend title.}
+
+\item{y.limits}{Optional response scale, e.g. \code{c(1, 10)}: the y axis covers
+it, with a tick at every whole number of a short scale (as
+\code{\link[=ggbetweenrain]{ggbetweenrain()}}). An error if the data run outside it.}
+
+\item{es.ci}{Print the confidence interval of each partial eta squared
+(default \code{TRUE}; \code{FALSE} prints the estimate alone).}
+
+\item{es.conf.level}{Level of that interval. Default \code{0.90}: the F test is
+one-sided, so a two-sided 90\% interval excludes 0 exactly when
+\emph{p} < .05 (Lakens, 2014; Steiger, 2004). Use \code{0.95} if your report
+uses 95\% intervals throughout. \code{conf.level} (default \code{0.95}) is the level
+of the intervals around the means.}
+
+\item{style}{\code{"rain"} (default: half cloud and jittered points beside each
+mean), \code{"violin"} (violin, narrow box and jittered points centred on the
+cell: the look of \code{\link[=ggbetweenstats]{ggbetweenstats()}}) or \code{"means"} (means with their
+confidence intervals only: the clearest picture of an interaction in a
+3 x 3 design or larger). See the section on choosing a figure in the
+README.}
+
+\item{points}{Draw the raw observations (jittered). Default
+\code{TRUE} for \code{"rain"} and \code{"violin"}, \code{FALSE} for \code{"means"} (\code{TRUE} draws
+them faintly behind the means).}
+
+\item{jitter.width}{Half-width of the points' sideways jitter, as a share of
+one cell's slot (default \code{NULL}: 0.12 for \code{"rain"}, 0.2 otherwise).}
+
+\item{jitter.height}{Half-height of the vertical jitter, in units of the
+outcome (default \code{NULL}: automatic, only where values are tied: 0.2 of the
+step of a scale with at most 15 values, else 1.5\% of the range; \code{0} draws
+every point at its exact value). Only the drawing moves; the statistics
+use the exact values.}
 }
 \value{
-A \code{ggplot} object.
+A \code{ggplot} object. The drawn statistics are attached as data:
+\code{\link[=bettergg_stats]{bettergg_stats()}} returns the F tests (with partial eta squared and its
+interval, unrounded) and the means with their intervals.
 }
 \description{
 For designs a single \code{\link[=ggbetweenrain]{ggbetweenrain()}} cannot show: two or three factors
@@ -58,11 +105,11 @@ at their mean and equal weights for the cells. Pass \code{means} to draw means
 from another model instead (for example one with case weights or fewer
 terms); the plot then draws them as given.
 
-The rain is jittered sideways. When the outcome has few distinct values
-(2 to 15, e.g. a 1-7 rating scale), the points are also jittered
-vertically by up to 0.15 of the smallest gap between two values (so never
-towards a neighbouring value) and spread a little wider, instead of
-forming flat lines. The jitter uses a fixed seed and is reproducible.
+The rain is jittered sideways only, inside a lane of fixed width left of
+each cell's mean (the same share of the cell in every figure); tied values
+show as a short row in the lane, and every point stays at its exact value.
+The jitter uses a fixed seed, so it is reproducible and leaves the
+session's random numbers untouched.
 }
 \examples{
 tooth <- transform(ToothGrowth, dose = factor(dose))

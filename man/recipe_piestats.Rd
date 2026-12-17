@@ -18,6 +18,8 @@ recipe_piestats(
   title = NULL,
   max_labels = Inf,
   weights = NULL,
+  es.ci = TRUE,
+  es.conf.level = 0.9,
   setup = TRUE,
   cramers_v = c("bias-corrected", "uncorrected"),
   min_label_percent = 5,

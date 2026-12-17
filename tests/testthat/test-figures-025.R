@@ -446,6 +446,29 @@ test_that("review round 2: combine_figures prints a panel's jitter note once, no
   expect_identical(combine_figures(a, a, caption = "Mine")$patches$annotation$caption, paste0("Mine\n", note))
 })
 
+test_that("release QA: a pairwise note too long for a short panel moves into the caption", {
+  set.seed(1)
+  p <- suppressWarnings(ggbetweenstats(mtcars, cyl, mpg, results.subtitle = FALSE))
+  before <- p$scales$get_scales("y")$secondary.axis$name
+  # control: unfitted at single-column size, the note is clipped
+  expect_true("clipped" %in% figure_lint(p, width = 3.5, height = 2.625)$check)
+  f <- BetterGG:::.fit_titles(p, 3.5, 2.625)
+  expect_null(f$scales$get_scales("y")$secondary.axis$name)
+  expect_match(paste(deparse(f$labels$caption), collapse = ""), "already family-wise", fixed = TRUE)
+  expect_false("clipped" %in% figure_lint(f, width = 3.5, height = 2.625)$check)
+  expect_identical(p$scales$get_scales("y")$secondary.axis$name, before) # the caller's plot is untouched
+  # at double-column size the note stays beside the panel
+  g <- BetterGG:::.fit_titles(p, 7.2, 5.4)
+  expect_false(is.null(g$scales$get_scales("y")$secondary.axis$name))
+})
+
+test_that("join_caption keeps an existing caption above the moved note", {
+  expect_identical(BetterGG:::.join_caption(NULL, "b"), "b")
+  expect_identical(BetterGG:::.join_caption("a", "b"), "a\nb")
+  j <- BetterGG:::.join_caption(quote(italic(a)), quote(bold(b)))
+  expect_identical(j, as.expression(quote(atop(italic(a), bold(b)))))
+})
+
 test_that("review round 2: a short secondary axis title is not shrunk", {
   s <- ggplot2::ggplot(mtcars, ggplot2::aes(wt, mpg)) + ggplot2::geom_point() +
     ggplot2::scale_y_continuous(sec.axis = ggplot2::dup_axis(name = "OK"))

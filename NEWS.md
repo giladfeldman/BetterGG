@@ -37,7 +37,9 @@ or the model's own.
   panel in a combined figure. New `figure_lint(plot, width, height)` lists text clipped at the edge,
   overlapping text and text below the minimum size; `save_figure(lint = "warn")` runs it on every
   saved figure (`"error"` stops, `"off"` skips). The pairwise-test note beside the panel is fitted
-  the same way, and the check measures with Cairo for fonts whose subscripts break 'ragg' (Calibri).
+  the same way; when a short panel (single-column size) leaves it no room even on two lines, it
+  moves under the figure into the caption. The check measures with Cairo for fonts whose
+  subscripts break 'ragg' (Calibri).
 - **Fixes from the cross-model review (Sonnet 5.5, Sol 6.2).** The factorial recipe refuses a
   supplied model without sum-to-zero contrasts (its F tests would be simple effects); a data column
   named like a drawing column (`rain_x`, `cell`, ...) is refused instead of overwritten;

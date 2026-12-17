@@ -274,6 +274,7 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
     hi <- width - margins[2] - anchor
     min(if (h > 0) lo / h else Inf, if (h < 1) hi / (1 - h) else Inf) - 0.03
   }
+  plot <- .fit_sec_title(plot, gt, theme, measure, width, height)
   for (slot in c("title", "subtitle", "caption")) {
     label <- plot$labels[[slot]]
     if (is.null(label) || (is.character(label) && !nzchar(label))) next
@@ -305,12 +306,14 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
       plot <- plot + do.call(ggplot2::theme, args)
     }
   }
-  .fit_sec_title(plot, gt, theme, measure, width, height)
+  plot
 }
 
 # The pairwise-test note that 'ggstatsplot' puts in the secondary axis title
 # (right of the panel; above it when the plot is flipped) runs along the panel:
 # too long for it, it goes on two lines first, then shrinks (down to 75%).
+# When even that does not fit (a short panel), the note moves under the figure,
+# into the caption, where the caption fitting wraps or shrinks it.
 .fit_sec_title <- function(plot, gt, theme, measure, width, height) {
   if (is.null(gt)) return(plot)
   sc <- plot$scales$get_scales("y")
@@ -333,6 +336,7 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
   }, error = function(e) NA_real_)
   wid <- tryCatch(measure(label, el), error = function(e) NA_real_)
   if (!is.finite(avail) || !is.finite(wid) || wid <= avail) return(plot)
+  one <- label
   if (!is.character(label)) {
     two <- .split_plotmath(label, function(l) tryCatch(measure(l, el), error = function(e) Inf))
     if (!is.null(two)) {
@@ -340,20 +344,33 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
       wid <- tryCatch(measure(label, el), error = function(e) NA_real_)
     }
   }
+  to_caption <- is.finite(wid) && wid * 0.75 > avail
   plot$scales <- plot$scales$clone()
   i <- which(vapply(plot$scales$scales, function(s) "y" %in% s$aesthetics, logical(1)))[1]
   new <- plot$scales$scales[[i]]$clone()
   axis <- rlang::env_clone(new$secondary.axis) # a copy: the caller's plot keeps its own note
   class(axis) <- class(new$secondary.axis)
-  axis$name <- label
+  axis$name <- if (to_caption) NULL else label
   new$secondary.axis <- axis
   plot$scales$scales[[i]] <- new
+  if (to_caption) {
+    plot$labels$caption <- .join_caption(plot$labels$caption, one)
+    return(plot + ggplot2::theme(plot.caption = ggplot2::element_text(hjust = 0.5)))
+  }
   if (is.finite(wid) && wid > avail) {
     args <- list(ggplot2::element_text(size = el$size * max(0.75, avail / wid * 0.99)))
     names(args) <- if (flipped) "axis.title.x.top" else "axis.title.y.right"
     plot <- plot + do.call(ggplot2::theme, args)
   }
   plot
+}
+
+# A note added under an existing caption (plotmath or text) as a second line.
+.join_caption <- function(old, note) {
+  as_call <- function(x) if (is.expression(x)) x[[1]] else x
+  if (is.null(old) || (is.character(old) && !nzchar(paste(old, collapse = "")))) return(note)
+  if (is.character(old) && is.character(note)) return(paste(c(old, note), collapse = "\n"))
+  as.expression(call("atop", as_call(old), as_call(note)))
 }
 
 # The off-screen device text is measured on: 'ragg', as when saving, unless the

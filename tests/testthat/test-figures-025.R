@@ -452,3 +452,12 @@ test_that("review round 2: a short secondary axis title is not shrunk", {
   f <- BetterGG:::.fit_titles(s, 7.2, 5.4)
   expect_identical(f$theme$axis.title.y.right, s$theme$axis.title.y.right)
 })
+
+test_that("scatter: jitter amounts the user sets are kept but bounded at the data's ends", {
+  p <- suppressWarnings(ggscatterstats(mtcars, cyl, gear, marginal = FALSE,
+    point.width.jitter = 0.3, point.height.jitter = 0.3))
+  s <- drawn_points(p, "PositionJitter")
+  expect_true(all(s$x >= 4 & s$x <= 8 & s$y >= 3 & s$y <= 5))
+  expect_gt(diff(range(s$y[mtcars$gear == 4])), 0.05) # the user's amount is used
+  expect_false(is.null(p$labels$tag))
+})

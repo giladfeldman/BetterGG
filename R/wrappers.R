@@ -50,7 +50,7 @@
 .jitter_scatter <- function(plot, given) {
   set_w <- "point.width.jitter" %in% given
   set_h <- "point.height.jitter" %in% given
-  if (set_w && set_h) return(plot)
+  # amounts the user set are kept, but bounded at the data's ends like the automatic ones
   rule <- .rain_layout_env$figure_rain_jitter
   one <- function(p) {
     if (!inherits(p, "ggplot") || is.null(p$mapping$x) || is.null(p$mapping$y)) return(p)

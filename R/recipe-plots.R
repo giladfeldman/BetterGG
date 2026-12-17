@@ -141,6 +141,8 @@ recipe_histostats <- function(data, x, name = "plot", type = "parametric", stats
 #' @inheritParams recipe_betweenrain
 #' @param x,y Names of the two numeric columns.
 #' @param marginal Draw the marginal histograms.
+#' @param jitter.note Add the small note under the figure when tied points
+#'   were spread apart, as in [ggscatterstats()].
 #' @return R code as one character string.
 #' @examples
 #' cat(recipe_scatterstats("mtcars", "wt", "mpg"))

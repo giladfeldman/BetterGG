@@ -56,6 +56,9 @@ squared and Cramer's V get a two-sided interval at \code{es.conf.level}
 (default \code{0.90}).}
 
 \item{setup}{Include \code{\link[=recipe_setup]{recipe_setup()}} code so the result runs on its own.}
+
+\item{jitter.note}{Add the small note under the figure when tied points
+were spread apart, as in \code{\link[=ggscatterstats]{ggscatterstats()}}.}
 }
 \value{
 R code as one character string.

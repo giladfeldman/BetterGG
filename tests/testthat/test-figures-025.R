@@ -256,7 +256,7 @@ test_that("means style without points: the y axis is ticked across the intervals
   expect_gte(max(inside(with_pts)), 80)
 })
 
-# ---- consult round 1, 2026-12-17 (Sonnet 5.5 + Sol 6.2) -------------------------
+# ---- review round 1, 2026-12-17 ----------------------------------------------------
 
 test_that("factorial recipe refuses a supplied model without sum-to-zero contrasts (Sonnet 1)", {
   tg <- ToothGrowth

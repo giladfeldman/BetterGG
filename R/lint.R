@@ -305,13 +305,13 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
       plot <- plot + do.call(ggplot2::theme, args)
     }
   }
-  .fit_sec_title(plot, gt, theme, measure)
+  .fit_sec_title(plot, gt, theme, measure, width, height)
 }
 
 # The pairwise-test note that 'ggstatsplot' puts in the secondary axis title
 # (right of the panel; above it when the plot is flipped) runs along the panel:
 # too long for it, it goes on two lines first, then shrinks (down to 75%).
-.fit_sec_title <- function(plot, gt, theme, measure) {
+.fit_sec_title <- function(plot, gt, theme, measure, width, height) {
   if (is.null(gt)) return(plot)
   sc <- plot$scales$get_scales("y")
   label <- if (!is.null(sc) && !is.null(sc$secondary.axis)) sc$secondary.axis$name else NULL
@@ -322,10 +322,14 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
   if (is.null(el) || inherits(el, "element_blank")) return(plot)
   cells <- gt$layout[grepl("^panel", gt$layout$name), , drop = FALSE]
   if (!nrow(cells)) return(plot)
+  # the panel's own size is relative ("null" units): take the figure's size
+  # minus the fixed rows (or columns) around the panels
   avail <- tryCatch(if (flipped) {
-    grid::convertWidth(sum(gt$widths[min(cells$l):max(cells$r)]), "in", valueOnly = TRUE)
+    out <- setdiff(seq_along(gt$widths), min(cells$l):max(cells$r))
+    width - sum(vapply(out, function(i) grid::convertWidth(gt$widths[i], "in", valueOnly = TRUE), 0))
   } else {
-    grid::convertHeight(sum(gt$heights[min(cells$t):max(cells$b)]), "in", valueOnly = TRUE)
+    out <- setdiff(seq_along(gt$heights), min(cells$t):max(cells$b))
+    height - sum(vapply(out, function(i) grid::convertHeight(gt$heights[i], "in", valueOnly = TRUE), 0))
   }, error = function(e) NA_real_)
   wid <- tryCatch(measure(label, el), error = function(e) NA_real_)
   if (!is.finite(avail) || !is.finite(wid) || wid <= avail) return(plot)

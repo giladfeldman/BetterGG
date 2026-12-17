@@ -48,10 +48,30 @@ combine_figures <- function(..., ncol = NULL, nrow = NULL, labels = "A", guides 
     }
     list(as.character(labels))
   }
+  # a panel's jitter note (its tag) would become a panel letter: lift it off the
+  # panels and print it once under the combined figure
+  note <- .rain_layout_env$figure_jitter_note
+  noted <- FALSE
+  plots <- lapply(plots, function(p) {
+    if (inherits(p, "ggplot") && identical(p$labels$tag, note)) {
+      noted <<- TRUE
+      p$labels$tag <- NULL
+    }
+    p
+  })
+  ann_theme <- ggplot2::theme(plot.title = ggplot2::element_text(face = "bold", hjust = 0))
+  if (noted) {
+    if (is.null(caption)) {
+      caption <- note
+      ann_theme <- ann_theme + ggplot2::theme(plot.caption = ggplot2::element_text(size = ggplot2::rel(0.55),
+        colour = "grey45", hjust = 0.5))
+    } else if (is.character(caption)) {
+      caption <- paste(c(caption, note), collapse = "\n")
+    }
+  }
   out <- patchwork::wrap_plots(plots, ncol = ncol, nrow = nrow, widths = widths, heights = heights,
     guides = guides) +
-    patchwork::plot_annotation(title = title, caption = caption, tag_levels = tags,
-      theme = ggplot2::theme(plot.title = ggplot2::element_text(face = "bold", hjust = 0)))
+    patchwork::plot_annotation(title = title, caption = caption, tag_levels = tags, theme = ann_theme)
   style <- ggplot2::theme(plot.tag = ggplot2::element_text(face = "bold", size = ggplot2::rel(1.3)),
     plot.tag.position = "topleft")
   if (guides == "collect") style <- style + ggplot2::theme(legend.position = legend.position)

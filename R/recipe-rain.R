@@ -369,7 +369,9 @@ recipe_withinrain <- function(data, x, y, subject, name = "plot", type = "parame
     "# never line up (mirrored back inside at the scale's ends); each subject's line joins its own points. Drawing only.",
     "{name}_spread <- figure_rain_spread({name}_index, {name}_jitter$width, {name}_jitter$height)",
     "{name}_data$rain_x <- {name}_position + ifelse({name}_mirror & {name}_position == 1L, 0.22, -0.22) + {name}_spread$x",
-    "{name}_data$rain_y <- figure_inside({name}_data[[{ys}]] + {name}_spread$y, {name}_ends[1], {name}_ends[2])",
+    "{name}_ends <- if (is.null({name}_ends)) range({name}_data[[{ys}]]) else {name}_ends",
+    "{name}_data$rain_y <- figure_inside({name}_data[[{ys}]] + {name}_spread$y, {name}_ends[1], {name}_ends[2],",
+    "  {name}_data[[{ys}]])",
     sep = "\n"), name = name, ys = .lit(y))
   code <- .code(prep, "", stats_code, if (!is.null(stats_code)) "", layout, spread, "", "# 4. The figure", plot)
   .with_setup(code, setup, stats)

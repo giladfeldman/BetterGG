@@ -424,3 +424,31 @@ test_that("jitter note: shown when points moved up or down, off with jitter.note
   eval(parse(text = recipe_betweenrain("mtcars", "cyl", "mpg", name = "r", jitter.note = FALSE)), envir = env)
   expect_null(env$r_plot$labels$tag)
 })
+
+test_that("review round 2: bounds work in the axis's units, never move an out-of-scale value, never escape", {
+  inside <- BetterGG:::.rain_layout_env$figure_inside
+  expect_equal(inside(c(-20, -.01, 3.7), 0, 1, raw = c(0.5, 0, 1)), c(0, 0.01, 0.3))
+  expect_equal(inside(c(7.4, 8.2), 1, 7, raw = c(7, 8)), c(6.6, 8.2)) # 8 lies outside 1-7: left alone
+  d <- data.frame(g = rep(c("a", "b"), each = 6), y = rep(10:21, 2))
+  p <- ggfactorialrain(d, g, y, jitter.height = 0) + ggplot2::scale_y_log10()
+  expect_equal(sort(drawn_points(p)$y), sort(log10(d$y)))
+  d2 <- data.frame(g = rep(c("a", "b"), each = 5), y = c(1, 2, 3, 4, 8, 1, 2, 3, 4, 5))
+  expect_error(eval(parse(text = recipe_factorialrain("d2", "g", "y", name = "r", y.limits = c(1, 7)))),
+    "outside the response scale")
+})
+
+test_that("review round 2: combine_figures prints a panel's jitter note once, not as a panel letter", {
+  note <- "Points jittered where values are tied; statistics use the raw values."
+  a <- suppressWarnings(ggbetweenrain(mtcars, cyl, mpg))
+  cmb <- combine_figures(a, suppressWarnings(ggscatterstats(mtcars, wt, mpg, marginal = FALSE)))
+  expect_identical(cmb$patches$annotation$caption, note)
+  expect_true(all(vapply(cmb$patches$plots, function(q) is.null(q$labels$tag), logical(1))))
+  expect_identical(combine_figures(a, a, caption = "Mine")$patches$annotation$caption, paste0("Mine\n", note))
+})
+
+test_that("review round 2: a short secondary axis title is not shrunk", {
+  s <- ggplot2::ggplot(mtcars, ggplot2::aes(wt, mpg)) + ggplot2::geom_point() +
+    ggplot2::scale_y_continuous(sec.axis = ggplot2::dup_axis(name = "OK"))
+  f <- BetterGG:::.fit_titles(s, 7.2, 5.4)
+  expect_identical(f$theme$axis.title.y.right, s$theme$axis.title.y.right)
+})

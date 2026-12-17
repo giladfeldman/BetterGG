@@ -274,8 +274,9 @@ NULL
     index <- stats::ave(seq_along(xpos), xpos, FUN = seq_along)
     spread <- .rain_layout_env$figure_rain_spread(index, jitter$width, jitter$height)
     plot$data$.bgg_rain_x <- xpos + ifelse(mirror & xpos == 1L, -.rain_nudge, .rain_nudge) + spread$x
-    ends <- .rain_layout_env$figure_ends(plot$data[[yname]], y.limits)
-    plot$data$.bgg_rain_y <- .rain_layout_env$figure_inside(plot$data[[yname]] + spread$y, ends[1], ends[2])
+    ends <- y.limits %||% range(plot$data[[yname]], na.rm = TRUE)
+    plot$data$.bgg_rain_y <- .rain_layout_env$figure_inside(plot$data[[yname]] + spread$y, ends[1], ends[2],
+      plot$data[[yname]])
 
     rain <- do.call(
       ggplot2::geom_point,

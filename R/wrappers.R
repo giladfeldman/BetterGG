@@ -65,8 +65,7 @@
       moved <<- moved || isTRUE(w > 0) || isTRUE(h > 0)
       new <- ggplot2::ggproto(NULL, l)
       # fixed seed: reproducible, as the recipe; no point is drawn past the data's ends
-      new$position <- .rain_layout_env$figure_jitter(w, h, y.ends = .rain_layout_env$figure_ends(ys),
-        x.ends = .rain_layout_env$figure_ends(xs))
+      new$position <- .rain_layout_env$figure_jitter(w, h, bound.x = TRUE)
       new
     })
     attr(p, "bgg_jittered") <- moved
@@ -101,7 +100,7 @@
       moved <<- moved || jit$height > 0
       new <- ggplot2::ggproto(NULL, l)
       new$position <- .rain_layout_env$figure_jitter(jit$width, jit$height,
-        y.ends = .rain_layout_env$figure_ends(values), dodge.width = old$dodge.width, seed = old$seed)
+        dodge.width = old$dodge.width, seed = old$seed)
       new
     })
     attr(p, "bgg_jittered") <- moved

@@ -24,7 +24,7 @@ Imports:
     ggdist,
     rlang,
     viridisLite,
-    ggplot2,
+    ggplot2 (>= 3.5.0),
     grDevices,
     tools,
     utils,

@@ -164,9 +164,6 @@ recipe_scatterstats <- function(data, x, y, name = "plot", type = "parametric", 
     "{jitter_code}",
     "{name}_jitter_x <- figure_rain_jitter({name}_data[[{xs}]], 0)$height",
     "{name}_jitter_y <- figure_rain_jitter({name}_data[[{ys}]], 0)$height",
-    "# no point is drawn past the lowest or highest value of either variable",
-    "{name}_x_ends <- figure_ends({name}_data[[{xs}]])",
-    "{name}_y_ends <- figure_ends({name}_data[[{ys}]])",
     sep = "\n")), c(v, list(jitter_code = .rain_jitter_code()))))
   stats_code <- if (isTRUE(stats)) do.call(.fill, c(list(paste(
     "# Statistics (statsExpressions): correlation test; p-values in APA style.",
@@ -181,9 +178,10 @@ recipe_scatterstats <- function(data, x, y, name = "plot", type = "parametric", 
   if (isTRUE(stats)) stats_code <- .code(stats_code, .es_ci_lines(name, es.ci, es.conf.level, caption = TRUE))
   layers <- c(
     .fill("ggplot2::ggplot({name}_data, ggplot2::aes(x = {X}, y = {Y}))", name = name, X = v$X, Y = v$Y),
-    "  # observations; tied values jittered a little both ways (fixed seed), so they never stack in rows",
+    "  # observations; tied values jittered a little both ways (fixed seed), so they never stack in rows,",
+    "  # and never past the lowest or highest value of either variable",
     .fill(paste0("  ggplot2::geom_point(position = figure_jitter({name}_jitter_x, {name}_jitter_y,\n",
-      "    y.ends = {name}_y_ends, x.ends = {name}_x_ends), size = 2, alpha = 0.4, stroke = 0)"), name = name),
+      "    bound.x = TRUE), size = 2, alpha = 0.4, stroke = 0)"), name = name),
     .fill("  # linear fit with its {pct}% confidence band", pct = .num(100 * conf.level)),
     .fill(paste0("  ggplot2::geom_smooth(method = \"lm\", formula = y ~ x, level = {conf}, linewidth = 1.5,\n",
       "    colour = \"blue\", na.rm = TRUE)"), conf = v$conf),

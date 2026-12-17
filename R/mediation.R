@@ -9,8 +9,8 @@
 #' **Model.** With mediators M1..Mk the 'lavaan' model labels the paths
 #' `a1..ak` (X -> Mi), `b1..bk` (Mi -> Y), `cp` (X -> Y, the direct effect)
 #' and, for `model = "serial"`, `d21`, `d31`, `d32`, ... (Mi -> Mj, i < j).
-#' Defined parameters: `ind1..indk` (ai × bi), for the serial model also
-#' every chain (`ind12` = a1 × d21 × b2, `ind123` = a1 × d21 × d32 × b3, ...),
+#' Defined parameters: `ind1..indk` (ai * bi), for the serial model also
+#' every chain (`ind12` = a1 * d21 * b2, `ind123` = a1 * d21 * d32 * b3, ...),
 #' `total_ind` (sum of all indirect effects) and `total` = cp + total_ind
 #' (the total effect c). In the parallel model the mediator residuals
 #' covary (Hayes' PROCESS model 4); the serial model is PROCESS model 6.

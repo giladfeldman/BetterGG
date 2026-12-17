@@ -79,8 +79,8 @@ every indirect effect and the total indirect effect with their intervals.
 \strong{Model.} With mediators M1..Mk the 'lavaan' model labels the paths
 \code{a1..ak} (X -> Mi), \code{b1..bk} (Mi -> Y), \code{cp} (X -> Y, the direct effect)
 and, for \code{model = "serial"}, \code{d21}, \code{d31}, \code{d32}, ... (Mi -> Mj, i < j).
-Defined parameters: \code{ind1..indk} (ai × bi), for the serial model also
-every chain (\code{ind12} = a1 × d21 × b2, \code{ind123} = a1 × d21 × d32 × b3, ...),
+Defined parameters: \code{ind1..indk} (ai * bi), for the serial model also
+every chain (\code{ind12} = a1 * d21 * b2, \code{ind123} = a1 * d21 * d32 * b3, ...),
 \code{total_ind} (sum of all indirect effects) and \code{total} = cp + total_ind
 (the total effect c). In the parallel model the mediator residuals
 covary (Hayes' PROCESS model 4); the serial model is PROCESS model 6.

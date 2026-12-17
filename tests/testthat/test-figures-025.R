@@ -84,7 +84,7 @@ test_that("factorial subtitle: eta_p^2 with a two-sided 90% interval, 3 decimals
   p <- ggfactorialrain(tooth, dose, len, colour = supp, stats = TRUE, xlab = "Dose", legend.title = "Supplement")
   s <- sub_text(p)
   expect_match(s, "\"Dose:\"", fixed = TRUE)
-  expect_match(s, "Dose × Supplement:", fixed = TRUE)
+  expect_match(s, "Dose \u00d7 Supplement:", fixed = TRUE)
   expect_match(s, "= .77,", fixed = TRUE) # two decimals (APA 7)
   expect_false(grepl("= .773,", s, fixed = TRUE))
   expect_match(s, "CI[\"90%\"]", fixed = TRUE)

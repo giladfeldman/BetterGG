@@ -27,7 +27,8 @@ combine_figures(
 vector of your own labels, or \code{NULL} for none.}
 
 \item{guides}{\code{"collect"} (default) draws a legend shared by several
-panels once, beside the figure (\code{legend.position} places it); \code{"keep"}
+panels once, beside the figure (\code{legend.position} places it), also when
+the panels draw its keys differently (same title, labels and colours); \code{"keep"}
 keeps each panel's own legend.}
 
 \item{legend.position}{Where a collected legend goes (default

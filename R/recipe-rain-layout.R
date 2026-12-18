@@ -20,7 +20,7 @@
     .fill("  ggplot2::scale_x_discrete(labels = {name}_summary$axis_label)", name = name),
     "  # the y axis covers the data (or the response scale) only",
     .fill(paste0("  ggplot2::scale_y_continuous(\n",
-      "    breaks = {name}_breaks, guide = ggplot2::guide_axis(cap = \"both\"),\n",
+      "    breaks = {name}_breaks, guide = ggplot2::guide_axis(cap = \"both\", check.overlap = TRUE),\n",
       "    sec.axis = ggplot2::dup_axis(name = {sec}, breaks = NULL, labels = NULL)\n",
       "  )"), name = name, sec = if (isTRUE(stats)) paste0(name, "_pairwise_note") else "NULL"),
     "  ggplot2::scale_colour_manual(values = figure_colours)",

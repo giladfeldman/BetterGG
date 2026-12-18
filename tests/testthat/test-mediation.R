@@ -226,3 +226,39 @@ test_that("diagrams render at 7.2 x 4.5, 6.5 x 4 and 5.5 x 4 in, and inside patc
   expect_true(all(rects$cx - rects$w / 2 >= lims$x[1] & rects$cx + rects$w / 2 <= lims$x[2]))
   expect_true(all(rects$cy - rects$h / 2 >= lims$y[1] & rects$cy + rects$h / 2 <= lims$y[2]))
 })
+
+test_that("0.2.6: with supplied estimates, a label held in a variable is used, with its own line breaks", {
+  est <- data.frame(path = c("a1", "b1", "cp", "c", "ind1"), est = c(0.45, 0.30, 0.004, 0.139, 0.135),
+    ci.low = c(0.30, 0.10, -0.0021, 0.01, 0.05), ci.high = c(0.60, 0.50, 0.0062, 0.27, 0.22))
+  xname <- "Fundraiser\n(run = 1, picnic = 2)"
+  txt <- plot_text(ggmediation(estimates = est, x = xname, m = "Meaningfulness", y = "Donation"))
+  expect_true("Fundraiser\n(run = 1, picnic = 2)" %in% txt) # the caller's break, not re-wrapped
+  expect_false("xname" %in% txt)
+  f <- function(lbl) ggmediation(estimates = est, x = lbl, m = "M", y = "Y")
+  expect_true("Threat" %in% plot_text(f("Threat")))
+  # a bare name that holds no text is still the label itself
+  expect_true("Anxiety" %in% plot_text(ggmediation(estimates = est, x = Threat, m = Anxiety, y = Health)))
+  # control: a long label without breaks is still wrapped to the box
+  expect_true(any(grepl("\n", plot_text(ggmediation(estimates = est,
+    x = "A rather long predictor label here", m = "M", y = "Y")), fixed = TRUE)))
+})
+
+test_that("0.2.6: path estimates sit beside their arrow, on its outer side, never across it", {
+  est <- data.frame(path = c("a1", "b1", "cp", "c", "ind1"), est = c(0.45, 0.30, 0.004, 0.139, 0.135),
+    ci.low = c(0.30, 0.10, -0.0021, 0.01, 0.05), ci.high = c(0.60, 0.50, 0.0062, 0.27, 0.22))
+  p <- ggmediation(estimates = est, x = "X", m = "M", y = "Y")
+  lay <- Filter(function(l) inherits(l$geom, c("GeomLabel", "GeomText")) && is.data.frame(l$data) &&
+    all(c("path", "lx", "ly", "x", "y", "xend", "yend") %in% names(l$data)), p$layers)
+  expect_gt(length(lay), 0L)
+  for (l in lay) {
+    d <- l$data[l$data$path %in% c("a1", "b1"), , drop = FALSE]
+    expect_equal(nrow(d), 2L)
+    hj <- ggplot2::layer_data(p, which(vapply(p$layers, identical, logical(1), l)))$hjust
+    expect_true(all(hj %in% c(0, 1))) # the text runs away from the arrow, not centred on it
+    line_y <- d$y + (d$lx - d$x) * (d$yend - d$y) / (d$xend - d$x)
+    expect_true(all(d$ly > line_y)) # the anchor is above the arrow (outer side of a and b)
+    # a rises to the mediator: its text extends left; b falls to Y: its text extends right
+    expect_equal(hj[d$path == "a1"], 1)
+    expect_equal(hj[d$path == "b1"], 0)
+  }
+})

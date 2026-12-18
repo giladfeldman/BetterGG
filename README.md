@@ -167,7 +167,7 @@ Requires R >= 4.5 and ggstatsplot >= 1.1.2.
 
 ```r
 install.packages("remotes")
-remotes::install_github("giladfeldman/BetterGG@v0.2.5", upgrade = "never")
+remotes::install_github("giladfeldman/BetterGG@v0.2.6", upgrade = "never")
 ```
 
 To install a downloaded source checkout:
@@ -218,6 +218,6 @@ Versions released before 2026-11-06 were licensed under MIT and remain available
 
 **How to cite.** If you use this software in research, please cite it. GitHub's *Cite this repository* button (from [CITATION.cff](CITATION.cff)) gives APA and BibTeX. In APA style:
 
-> Feldman, G. (2026). *BetterGG: APA-Style Additions to 'ggstatsplot'* (Version 0.2.5) [Computer software]. https://github.com/giladfeldman/BetterGG
+> Feldman, G. (2026). *BetterGG: APA-Style Additions to 'ggstatsplot'* (Version 0.2.6) [Computer software]. https://github.com/giladfeldman/BetterGG
 
 <!-- license-citation:end -->

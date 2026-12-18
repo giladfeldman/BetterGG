@@ -12,7 +12,8 @@
 #' @param labels Panel letters: `"A"` (A, B, C), `"a"`, `"1"`, a character
 #'   vector of your own labels, or `NULL` for none.
 #' @param guides `"collect"` (default) draws a legend shared by several
-#'   panels once, beside the figure (`legend.position` places it); `"keep"`
+#'   panels once, beside the figure (`legend.position` places it), also when
+#'   the panels draw its keys differently (same title, labels and colours); `"keep"`
 #'   keeps each panel's own legend.
 #' @param legend.position Where a collected legend goes (default
 #'   `"bottom"`).
@@ -59,22 +60,52 @@ combine_figures <- function(..., ncol = NULL, nrow = NULL, labels = "A", guides 
     }
     p
   })
+  # a caption shared by several panels (the same note under each) is printed
+  # once, under the combined figure
+  caps <- vapply(plots, function(p) if (inherits(p, "ggplot") && !is.null(p$labels$caption))
+    paste(deparse(p$labels$caption), collapse = "") else NA_character_, character(1))
+  shared <- unique(caps[!is.na(caps) & duplicated(caps)])
+  lifted <- list()
+  for (key in shared) {
+    first <- which(caps == key)[1]
+    lifted[[length(lifted) + 1L]] <- plots[[first]]$labels$caption
+    for (i in which(caps == key)) plots[[i]]$labels$caption <- NULL
+  }
+  # a panel keeps its own legend setting: one that hides its legend (as
+  # ggbetweenstats() does for the x colours) is not switched back on
+  plots <- lapply(plots, function(p) {
+    if (guides == "collect" && inherits(p, "ggplot") &&
+      !identical(ggplot2::calc_element("legend.position", ggplot2::complete_theme(p$theme)), "none")) {
+      p <- p + ggplot2::theme(legend.position = legend.position)
+    }
+    p
+  })
+  # a legend that repeats one already shown (same title, labels and colours,
+  # drawn with other key symbols, so patchwork would keep both) is dropped
+  if (guides == "collect") plots <- .drop_repeated_legends(plots)
   ann_theme <- ggplot2::theme(plot.title = ggplot2::element_text(face = "bold", hjust = 0))
-  if (noted) {
-    if (is.null(caption)) {
-      caption <- note
-      ann_theme <- ann_theme + ggplot2::theme(plot.caption = ggplot2::element_text(size = ggplot2::rel(0.55),
-        colour = "grey45", hjust = 0.5))
-    } else if (is.character(caption)) {
-      caption <- paste(c(caption, note), collapse = "\n")
+  # the combined caption: the caller's, then the shared panel captions, then
+  # the jitter note (text joins with line breaks; plotmath stacks with atop)
+  parts <- c(if (!is.null(caption)) list(caption), lifted, if (noted) list(note))
+  if (length(parts)) {
+    caption <- if (all(vapply(parts, is.character, logical(1)))) paste(unlist(parts), collapse = "\n") else
+      Reduce(function(a, b) .join_caption(a, b), parts)
+    ann_theme <- ann_theme + if (noted && length(parts) == 1L) {
+      ggplot2::theme(plot.caption = ggplot2::element_text(size = ggplot2::rel(0.55), colour = "grey45", hjust = 0.5))
+    } else if (length(lifted)) {
+      ggplot2::theme(plot.caption = ggplot2::element_text(size = ggplot2::rel(0.72), hjust = 0.5))
     }
   }
   out <- patchwork::wrap_plots(plots, ncol = ncol, nrow = nrow, widths = widths, heights = heights,
     guides = guides) +
     patchwork::plot_annotation(title = title, caption = caption, tag_levels = tags, theme = ann_theme)
-  style <- ggplot2::theme(plot.tag = ggplot2::element_text(face = "bold", size = ggplot2::rel(1.3)),
-    plot.tag.position = "topleft")
-  if (guides == "collect") style <- style + ggplot2::theme(legend.position = legend.position)
+  # one look for every letter (a panel's own tag style, e.g. the grey jitter
+  # note, never carries over), set in the margin with room before the title
+  style <- ggplot2::theme(plot.tag = ggplot2::element_text(face = "bold", size = ggplot2::rel(1.3),
+      colour = "black", hjust = 0, vjust = 1, margin = ggplot2::margin(r = 6, b = 4)),
+    plot.tag.position = "topleft", plot.tag.location = "margin")
+  if (guides == "collect") out <- out + patchwork::plot_annotation(theme = ann_theme +
+    ggplot2::theme(legend.position = legend.position))
   if (!is.null(base_size)) style <- style + ggplot2::theme(text = ggplot2::element_text(size = base_size))
   if (!identical(bgg_font(), "")) style <- style + ggplot2::theme(text = ggplot2::element_text(family = bgg_font()))
   out <- out & style
@@ -87,4 +118,42 @@ combine_figures <- function(..., ncol = NULL, nrow = NULL, labels = "A", guides 
   stats <- Filter(Negate(is.null), stats)
   if (length(stats)) attr(out, "bettergg_stats") <- stats
   out
+}
+
+# The legends a panel draws, each as one text: its title, then every label with
+# the colours and fills it shows ("War=#BC3C29"). A panel whose legend is off
+# draws none.
+.legend_keys <- function(p) {
+  if (!inherits(p, "ggplot")) return(list())
+  if (identical(ggplot2::calc_element("legend.position", ggplot2::complete_theme(p$theme)), "none")) return(list())
+  b <- tryCatch(suppressWarnings(suppressMessages(ggplot2::ggplot_build(p))), error = function(e) NULL)
+  params <- tryCatch(b$plot$guides$params, error = function(e) NULL)
+  if (!length(params)) return(list())
+  out <- list()
+  for (g in params) {
+    key <- g$key
+    if (!is.data.frame(key) || !".label" %in% names(key)) next
+    aes <- intersect(c("colour", "fill"), names(key))
+    if (!length(aes)) next
+    vals <- vapply(seq_len(nrow(key)), function(r) paste(sort(unique(unlist(key[r, aes]))), collapse = "+"), "")
+    out[[length(out) + 1L]] <- list(aes = aes, text = paste(c(paste(g$title, collapse = " "),
+      paste0(as.character(key$.label), "=", vals)), collapse = "|"))
+  }
+  out
+}
+
+.drop_repeated_legends <- function(plots) {
+  seen <- character()
+  lapply(plots, function(p) {
+    keys <- .legend_keys(p)
+    drop <- character()
+    for (k in keys) {
+      if (k$text %in% seen) drop <- c(drop, k$aes) else seen <<- c(seen, k$text)
+    }
+    if (length(drop)) {
+      off <- stats::setNames(rep(list("none"), length(unique(drop))), unique(drop))
+      p <- p + do.call(ggplot2::guides, off)
+    }
+    p
+  })
 }

@@ -35,7 +35,7 @@ value is an error.}
 on the x axis.}
 
 \item{colour}{Optional second grouping column (bare or quoted): its levels sit
-side by side in each group, in different colours and point shapes.}
+side by side in each group, in different colours (filled points, as the means of \code{\link[=ggfactorialrain]{ggfactorialrain()}}).}
 
 \item{success}{The value of \code{x} counted as a 1 (for example \code{"Yes"}); \code{NULL}
 (default) when \code{x} is 0/1 or FALSE/TRUE.}
@@ -69,7 +69,9 @@ statistics with weights.}
 \item{wrap_width}{Wrap group labels at this many characters.}
 }
 \value{
-A \code{ggplot} object.
+A \code{ggplot} object; \code{\link[=bettergg_stats]{bettergg_stats()}} returns the drawn statistics
+(\code{cells}: proportions with Wilson intervals; with \code{stats = TRUE}, \code{test} and
+\code{es_interval}, the interval of Cramer's V printed in the subtitle).
 }
 \description{
 For a 0/1 (or FALSE/TRUE, or two-category) variable: the proportion of 1s

@@ -212,13 +212,34 @@ mediation_table <- function(data, x, m, y, ...) {
   stop("BetterGG: give the mediator column name(s).", call. = FALSE)
 }
 
+# With supplied estimates there are no columns: x, m and y are only box
+# labels. A name that holds text in the caller's scope (x = xname, or a
+# function's argument) gives that text, not the name itself.
+.med_label_value <- function(quo) {
+  expr <- rlang::quo_get_expr(quo)
+  if (is.symbol(expr)) {
+    value <- tryCatch(rlang::eval_tidy(quo), error = function(e) NULL)
+    if (is.character(value) && length(value) >= 1L && !anyNA(value)) return(quo)
+    return(rlang::quo_set_expr(quo, as.character(expr)))
+  }
+  quo
+}
+
 .med_name_or <- function(quo, default) {
   if (rlang::quo_is_missing(quo) || rlang::quo_is_null(quo)) return(default)
+  quo <- .med_label_value(quo)
+  if (is.symbol(rlang::quo_get_expr(quo))) {
+    value <- rlang::eval_tidy(quo)
+    if (length(value) != 1L) stop("BetterGG: give one label.", call. = FALSE)
+    return(value)
+  }
   .column_name(quo)
 }
 
 .med_names_or <- function(quo, default) {
   if (rlang::quo_is_missing(quo) || rlang::quo_is_null(quo)) return(default)
+  quo <- .med_label_value(quo)
+  if (is.symbol(rlang::quo_get_expr(quo))) return(rlang::eval_tidy(quo))
   .med_names(quo)
 }
 
@@ -476,7 +497,9 @@ mediation_table <- function(data, x, m, y, ...) {
 # ---- drawing ----------------------------------------------------------------
 
 .med_wrap <- function(s, width = 16) {
-  vapply(s, function(t) paste(strwrap(t, width = width), collapse = "\n"), character(1), USE.NAMES = FALSE)
+  # a label the caller broke into lines is drawn as given; others are wrapped
+  vapply(s, function(t) if (grepl("\n", t, fixed = TRUE)) t else
+    paste(strwrap(t, width = width), collapse = "\n"), character(1), USE.NAMES = FALSE)
 }
 
 .med_layout <- function(k, serial) {
@@ -528,35 +551,46 @@ mediation_table <- function(data, x, m, y, ...) {
   }
   b <- function(id) boxes[boxes$id == id, ]
   seg <- list()
-  add_seg <- function(p, from, to, t = 0.5, nudge = c(0, 0)) {
+  # Each label is anchored at a point on its arrow and grows into a quadrant
+  # the arrow never enters (above-left of a rising arrow, above-right of a
+  # falling one, or the mirror below), so it stays clear of the line at any
+  # width and height of the figure.
+  add_seg <- function(p, from, to, t = 0.5, up = TRUE) {
     r <- get(p)
     if (!nrow(r)) return(invisible())
     f <- b(from)
     g <- b(to)
     s <- .med_edge(f$cx, f$cy, f$w, f$h, g$cx, g$cy)
     e <- .med_edge(g$cx, g$cy, g$w, g$h, f$cx, f$cy)
+    slope <- sign((e[2] - s[2]) * (e[1] - s[1]))
+    hjust <- if (slope == 0) 0.5 else if ((slope > 0) == up) 1 else 0
+    gap <- c(if (hjust == 1) -0.06 else if (hjust == 0) 0.06 else 0, if (up) 0.05 else -0.05)
     seg[[length(seg) + 1L]] <<- data.frame(path = p, x = s[1], y = s[2], xend = e[1], yend = e[2],
-      lx = s[1] + t * (e[1] - s[1]) + nudge[1], ly = s[2] + t * (e[2] - s[2]) + nudge[2],
+      lx = s[1] + t * (e[1] - s[1]) + gap[1], ly = s[2] + t * (e[2] - s[2]) + gap[2],
+      hjust = hjust, up = up,
       label = paste0(sym_of(p), "~", .pm(paste("=", .med_num(r$est, digits)))),
       ci_label = .med_ci_text(r$ci.low, r$ci.high, digits), sig = sig(r))
   }
   if (k == 1L) {
-    add_seg("a1", "x", "m1", nudge = c(-0.75, 0.1))
-    add_seg("b1", "m1", "y", nudge = c(0.75, 0.1))
+    add_seg("a1", "x", "m1")
+    add_seg("b1", "m1", "y")
   } else if (!res$serial) {
     for (j in 1:2) {
-      up <- if (j == 1L) 1 else -1
-      add_seg(paste0("a", j), "x", paste0("m", j), nudge = c(-0.7, 0.3 * up))
-      add_seg(paste0("b", j), paste0("m", j), "y", nudge = c(0.7, 0.3 * up))
+      add_seg(paste0("a", j), "x", paste0("m", j), up = j == 1L)
+      add_seg(paste0("b", j), paste0("m", j), "y", up = j == 1L)
     }
   } else {
-    add_seg("a1", "x", "m1", nudge = c(-0.8, 0))
-    add_seg("d21", "m1", "m2", nudge = c(0, 0.42))
-    add_seg("b2", "m2", "y", nudge = c(0.8, 0))
-    add_seg("a2", "x", "m2", t = 0.28, nudge = c(0.1, -0.2))
-    add_seg("b1", "m1", "y", t = 0.72, nudge = c(-0.1, -0.2))
+    add_seg("a1", "x", "m1")
+    add_seg("d21", "m1", "m2")
+    add_seg("b2", "m2", "y")
+    add_seg("a2", "x", "m2", t = 0.2, up = FALSE)
+    add_seg("b1", "m1", "y", t = 0.8, up = FALSE)
   }
   seg <- do.call(rbind, seg)
+  # vertical place of the two lines: the estimate stays next to the arrow's
+  # outer side, the interval one line further out (vjust is in label heights)
+  seg$est_vjust <- if (ci) ifelse(seg$up, -1.05, 1) else ifelse(seg$up, 0, 1)
+  seg$ci_vjust <- ifelse(seg$up, 0, 2.05)
 
   # direct path: c' above the arrow and, below it, the total effect c
   cp <- get("cp")
@@ -594,14 +628,16 @@ mediation_table <- function(data, x, m, y, ...) {
     ggplot2::geom_text(data = boxes, ggplot2::aes(x = .data$cx, y = .data$cy, label = .data$name),
       size = 3.3, lineheight = 0.9) +
     ggplot2::geom_label(
-      data = seg, ggplot2::aes(x = .data$lx, y = .data$ly, label = .data$label),
-      parse = TRUE, size = 3, fill = "white", border.colour = NA, vjust = if (ci) 0 else 0.5,
+      data = seg, ggplot2::aes(x = .data$lx, y = .data$ly, label = .data$label, hjust = .data$hjust,
+        vjust = .data$est_vjust),
+      parse = TRUE, size = 3, fill = "white", border.colour = NA,
       label.padding = grid::unit(0.15, "lines")
     )
   if (ci) {
     plot <- plot + ggplot2::geom_label(
-      data = seg, ggplot2::aes(x = .data$lx, y = .data$ly, label = .data$ci_label),
-      size = 3, fill = "white", border.colour = NA, vjust = 1, label.padding = grid::unit(0.15, "lines")
+      data = seg, ggplot2::aes(x = .data$lx, y = .data$ly, label = .data$ci_label, hjust = .data$hjust,
+        vjust = .data$ci_vjust),
+      size = 3, fill = "white", border.colour = NA, label.padding = grid::unit(0.15, "lines")
     )
   }
   plot <- plot +

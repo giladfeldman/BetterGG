@@ -66,6 +66,21 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
       }
     }
   }
+  # labels of one axis (one text grob, three or more, side by side in a
+  # column) closer than a line apart crowd even when their boxes do not touch
+  if (nrow(boxes)) {
+    for (g in unique(boxes$grob)) {
+      b <- boxes[boxes$grob == g & boxes$rot == 0, , drop = FALSE]
+      if (nrow(b) < 3L || diff(range((b$left + b$right) / 2)) > max(b$right - b$left)) next
+      cy <- sort((b$bottom + b$top) / 2)
+      gap <- min(diff(cy))
+      line <- 1.2 * stats::median(b$size, na.rm = TRUE) / 72
+      if (is.finite(gap) && is.finite(line) && gap < line) {
+        add("overlap", paste(b$text[order((b$bottom + b$top) / 2)], collapse = " "),
+          sprintf("axis labels %.1f mm apart, under one line (%.1f mm)", 25.4 * gap, 25.4 * line))
+      }
+    }
+  }
   for (p in .panels_of(plot)) {
     built <- tryCatch(suppressWarnings(ggplot2::ggplot_build(p)), error = function(e) NULL)
     if (is.null(built)) next
@@ -165,14 +180,14 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
         c(min(w$x, e$x), min(s$y, nn$y), max(w$x, e$x), max(s$y, nn$y))
       }, error = function(e) NULL)
       if (is.null(box) || any(!is.finite(box))) next
-      rows[[length(rows) + 1L]] <- data.frame(text = substr(txt, 1, 80), left = box[1], bottom = box[2],
+      rows[[length(rows) + 1L]] <- data.frame(grob = i, rot = rot[k], text = substr(txt, 1, 80), left = box[1], bottom = box[2],
         right = box[3], top = box[4], lim_left = lim[1], lim_bottom = lim[2], lim_right = lim[3],
         lim_top = lim[4], in_panel = in_panel, size = gp_size * cex, stringsAsFactors = FALSE)
     }
   }
   grid::upViewport(0)
   if (!length(rows)) {
-    return(data.frame(text = character(), left = numeric(), bottom = numeric(), right = numeric(), top = numeric(),
+    return(data.frame(grob = integer(), rot = numeric(), text = character(), left = numeric(), bottom = numeric(), right = numeric(), top = numeric(),
       lim_left = numeric(), lim_bottom = numeric(), lim_right = numeric(), lim_top = numeric(),
       in_panel = logical(), size = numeric()))
   }
@@ -204,9 +219,54 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
   h <- height * share(layout$heights, dims[1])
   for (i in seq_len(n)) {
     p <- plot[[i]]
-    if (inherits(p, "ggplot") && !inherits(p, "patchwork")) plot[[i]] <- .fit_titles(p, w, h)
+    if (inherits(p, "ggplot") && !inherits(p, "patchwork")) plot[[i]] <- .fit_titles(p, w, h, thin = FALSE)
+  }
+  # crowded y breaks are thinned once the titles are set, from each panel's
+  # height in the assembled figure (the collected legend, the caption and the
+  # letters take their room first; an equal share of the page overstates it)
+  ph <- .patch_panel_heights(plot, width, height)
+  old <- grDevices::dev.cur()
+  grDevices::pdf(NULL, width = w, height = h)
+  on.exit({
+    grDevices::dev.off()
+    if (old > 1) grDevices::dev.set(old)
+  }, add = TRUE)
+  for (i in seq_len(n)) {
+    p <- plot[[i]]
+    if (!inherits(p, "ggplot") || inherits(p, "patchwork")) next
+    theme <- tryCatch(ggplot2::complete_theme(p$theme), error = function(e) ggplot2::theme_get() + p$theme)
+    gt <- tryCatch(ggplot2::ggplotGrob(p), error = function(e) NULL)
+    plot[[i]] <- .thin_y_breaks(p, gt, theme, h, panel_h = ph[i])
   }
   plot
+}
+
+# The height (inches) of each panel of a combined figure as drawn at width x
+# height: the room the fixed-size parts (titles, axes, legend, caption) leave,
+# split by the panels' relative heights. NA where a panel cannot be matched
+# (a nested patchwork): its own share is used then.
+.patch_panel_heights <- function(plot, width, height) {
+  n <- length(plot)
+  none <- rep(NA_real_, n)
+  old <- grDevices::dev.cur()
+  grDevices::pdf(NULL, width = width, height = height)
+  on.exit({
+    grDevices::dev.off()
+    if (old > 1) grDevices::dev.set(old)
+  }, add = TRUE)
+  tryCatch({
+    g <- patchwork::patchworkGrob(plot)
+    lay <- g$layout[grepl("^panel(-[0-9]+)?$|^panel;", g$layout$name), , drop = FALSE]
+    if (nrow(lay) != n) return(none)
+    lay <- lay[order(lay$t, lay$l), , drop = FALSE]
+    nul <- grid::unitType(g$heights) == "null"
+    if (!all(nul[lay$t])) return(none)
+    fixed <- sum(vapply(which(!nul), function(j) grid::convertHeight(g$heights[j], "in", valueOnly = TRUE), 0))
+    rows <- unique(which(nul))
+    total <- sum(as.numeric(g$heights[rows]))
+    out <- (height - fixed) * as.numeric(g$heights[lay$t]) / total
+    if (any(!is.finite(out)) || any(out <= 0)) none else out
+  }, error = function(e) none)
 }
 
 # A plotmath list(a, b, c, ...) as two lines, displaystyle(atop(list(a, b),
@@ -236,7 +296,7 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
   if (wrapped) as.expression(best) else best
 }
 
-.fit_titles <- function(plot, width, height) {
+.fit_titles <- function(plot, width, height, thin = TRUE) {
   if (inherits(plot, "patchwork")) return(.fit_panels(plot, width, height))
   if (!inherits(plot, "ggplot")) return(plot)
   old <- grDevices::dev.cur()
@@ -275,6 +335,7 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
     min(if (h > 0) lo / h else Inf, if (h < 1) hi / (1 - h) else Inf) - 0.03
   }
   plot <- .fit_sec_title(plot, gt, theme, measure, width, height)
+  if (isTRUE(thin)) plot <- .thin_y_breaks(plot, gt, theme, height)
   for (slot in c("title", "subtitle", "caption")) {
     label <- plot$labels[[slot]]
     if (is.null(label) || (is.character(label) && !nzchar(label))) next
@@ -285,8 +346,12 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
     if (!is.finite(wid) || wid <= avail) next
     if (is.character(label)) {
       words <- unlist(strsplit(paste(label, collapse = " "), "\n", fixed = TRUE))
+      # an interval "[a, b]" is never split across lines (its space is held
+      # by a placeholder while wrapping)
+      words <- gsub("(\\[[^]\n]*?), ", "\\1\001", words, perl = TRUE)
       for (chars in seq(max(nchar(words)), 10L, by = -2L)) {
-        wrapped <- paste(unlist(lapply(words, function(w) strwrap(w, chars))), collapse = "\n")
+        wrapped <- gsub("\001", ", ", paste(unlist(lapply(words, function(w) strwrap(w, chars))), collapse = "\n"),
+          fixed = TRUE)
         if (measure(wrapped, el) <= avail) break
       }
       plot$labels[[slot]] <- wrapped
@@ -362,6 +427,45 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
     names(args) <- if (flipped) "axis.title.x.top" else "axis.title.y.right"
     plot <- plot + do.call(ggplot2::theme, args)
   }
+  plot
+}
+
+# Whole-number breaks of a short scale (1 to 10) are all labelled; in a short
+# panel their labels crowd. When the labels would sit closer than 1.5 line
+# heights, keep every k-th break and both ends where possible (1, 4, 7, 10).
+# Only explicit numeric breaks are thinned; the axis range is unchanged.
+.thin_y_breaks <- function(plot, gt, theme, height, panel_h = NA_real_) {
+  if (is.null(gt) || inherits(plot$coordinates, "CoordFlip")) return(plot)
+  i <- which(vapply(plot$scales$scales, function(s) "y" %in% s$aesthetics, logical(1)))[1]
+  if (is.na(i)) return(plot)
+  sc <- plot$scales$scales[[i]]
+  br <- sc$breaks
+  if (!is.numeric(br) || length(br) < 4L) return(plot)
+  br <- sort(br)
+  cells <- gt$layout[grepl("^panel", gt$layout$name), , drop = FALSE]
+  if (!nrow(cells)) return(plot)
+  if (!is.finite(panel_h)) panel_h <- tryCatch({
+    out <- setdiff(seq_along(gt$heights), min(cells$t):max(cells$b))
+    height - sum(vapply(out, function(j) grid::convertHeight(gt$heights[j], "in", valueOnly = TRUE), 0))
+  }, error = function(e) NA_real_)
+  el <- ggplot2::calc_element("axis.text.y.left", theme)
+  if (!is.finite(panel_h) || is.null(el) || inherits(el, "element_blank")) return(plot)
+  lim <- tryCatch(ggplot2::layer_scales(plot)$y$dimension(), error = function(e) range(br))
+  span <- diff(range(c(lim, br)))
+  if (!is.finite(span) || span <= 0) return(plot)
+  line_h <- (el$size %||% 9) / 72
+  per_step <- panel_h * min(diff(br)) / span # inches between neighbouring labels
+  if (per_step >= 1.2 * line_h) return(plot) # same spacing figure_lint calls crowded
+  n <- length(br)
+  steps <- 2:max(2L, n - 1L)
+  fits <- steps[per_step * steps >= 1.2 * line_h]
+  if (!length(fits)) return(plot)
+  ends <- fits[(n - 1L) %% fits == 0L & fits <= min(fits) + 1L]
+  k <- if (length(ends)) ends[1] else fits[1]
+  new <- sc$clone()
+  new$breaks <- br[seq(1L, n, by = k)]
+  plot$scales <- plot$scales$clone()
+  plot$scales$scales[[i]] <- new
   plot
 }
 

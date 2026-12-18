@@ -35,7 +35,7 @@
 #' @param group Optional grouping column (bare or quoted): one estimate per level,
 #'   on the x axis.
 #' @param colour Optional second grouping column (bare or quoted): its levels sit
-#'   side by side in each group, in different colours and point shapes.
+#'   side by side in each group, in different colours (filled points, as the means of [ggfactorialrain()]).
 #' @param success The value of `x` counted as a 1 (for example `"Yes"`); `NULL`
 #'   (default) when `x` is 0/1 or FALSE/TRUE.
 #' @param style `"bar"` or `"point"`; default `"point"` with a `colour`
@@ -56,7 +56,9 @@
 #'   `paste0("% with ", x, " = 1")` (`paste0("% ", success)` with `success`).
 #' @param legend.title Title of the `colour` legend (default: its name).
 #' @param wrap_width Wrap group labels at this many characters.
-#' @return A `ggplot` object.
+#' @return A `ggplot` object; [bettergg_stats()] returns the drawn statistics
+#'   (`cells`: proportions with Wilson intervals; with `stats = TRUE`, `test` and
+#'   `es_interval`, the interval of Cramer's V printed in the subtitle).
 #' @examples
 #' ggproportion(mtcars, am, group = cyl)
 #' ggproportion(mtcars, am, group = cyl, colour = vs, lines = TRUE, stats = TRUE)
@@ -69,10 +71,36 @@ ggproportion <- function(data, x, group = NULL, colour = NULL, success = NULL, s
   colour <- .column_name(rlang::enquo(colour), optional = TRUE)
   weights <- .column_name(rlang::enquo(weights), optional = TRUE)
   .check_columns(data, c(x, group, colour, weights))
-  .run_recipe_code(recipe_proportion("source_data", x, group = group, colour = colour, success = success,
+  code <- recipe_proportion("source_data", x, group = group, colour = colour, success = success,
     style = style, lines = lines, stats = stats, es.ci = es.ci, es.conf.level = es.conf.level, name = "bgg", weights = weights,
     conf.level = conf.level, xlab = xlab %||% group, ylab = ylab, title = title, legend.title = legend.title,
-    wrap_width = wrap_width, setup = TRUE), data)
+    wrap_width = wrap_width, setup = TRUE)
+  env <- new.env(parent = globalenv()) # as when the recipe code runs in a session
+  assign("source_data", as.data.frame(data), envir = env)
+  eval(parse(text = code, keep.source = FALSE), envir = env)
+  .with_stats(env$bgg_plot, .proportion_stats(env, isTRUE(stats) && isTRUE(es.ci), es.conf.level))
+}
+
+# The statistics a ggproportion() figure draws, unrounded: each cell's
+# proportion with its Wilson interval and, with stats = TRUE, the omnibus test
+# (statsExpressions' row, as in ggbarstats()) and the interval of Cramer's V
+# drawn in the subtitle (two-sided, es.conf.level), recomputed exactly as the
+# subtitle's own figure_es_ci() does.
+.proportion_stats <- function(env, es_ci, es.conf.level) {
+  cells <- as.data.frame(env$bgg_summary)
+  test <- if (is.data.frame(env$bgg_test)) as.data.frame(env$bgg_test) else NULL
+  if (!is.null(test)) test$expression <- NULL
+  out <- list(cells = cells, test = test)
+  if (!is.null(test) && es_ci) {
+    es <- tolower(as.character(test$effectsize[1]))
+    tab <- table(env$bgg_test_data$outcome, env$bgg_test_data$condition)
+    v <- effectsize::cramers_v(tab, adjust = grepl("adj", es), ci = es.conf.level, alternative = "two.sided")
+    if (isTRUE(abs(v[[1]][1] - test$estimate[1]) < 1e-8 * max(1, abs(test$estimate[1])))) {
+      out$es_interval <- data.frame(effectsize = test$effectsize[1], estimate = v[[1]][1],
+        conf.level = es.conf.level, conf.low = v$CI_low, conf.high = v$CI_high)
+    }
+  }
+  out
 }
 
 #' Recipe: proportion of 1s with a Wilson confidence interval ([ggproportion()])
@@ -183,7 +211,6 @@ recipe_proportion <- function(data, x, group = NULL, name = "plot", weights = NU
   if (isTRUE(stats)) stats_code <- .code(stats_code, .es_ci_lines(name, es.ci, es.conf.level, caption = FALSE,
     table = paste0("table(", name, "_test_data$outcome, ", name, "_test_data$condition)")))
   dodge <- if (is.null(colour)) "\"identity\"" else "ggplot2::position_dodge(width = 0.5)"
-  aes_colour <- if (is.null(colour)) "" else ", colour = colour_level, shape = colour_level, group = colour_level"
   geoms <- if (style == "bar") c(
     if (is.null(colour)) .fill("  ggplot2::geom_col(fill = figure_fills[1], colour = \"black\", alpha = 0.8, width = {width})",
       width = if (is.null(group)) "0.4" else "0.6") else
@@ -195,13 +222,15 @@ recipe_proportion <- function(data, x, group = NULL, name = "plot", weights = NU
     .fill("  ggplot2::geom_text(ggplot2::aes(y = upper, label = label{g}), vjust = -0.7, size = 3.5, family = figure_font, position = {dodge})",
       g = if (is.null(colour)) "" else ", group = colour_level", dodge = dodge)
   ) else c(
-    if (isTRUE(lines) && !is.null(colour)) "  ggplot2::geom_line(ggplot2::aes(colour = colour_level, group = colour_level), linewidth = 0.5, alpha = 0.6, position = ggplot2::position_dodge(width = 0.5))",
-    .fill("  # {pct}% Wilson score confidence intervals", pct = pct),
-    .fill("  ggplot2::geom_linerange(ggplot2::aes(ymin = lower, ymax = upper{a}), linewidth = 0.7, position = {dodge})",
-      a = if (is.null(colour)) "" else ", colour = colour_level, group = colour_level", dodge = dodge),
-    .fill("  ggplot2::geom_point(ggplot2::aes({a}), size = 3, fill = \"white\", stroke = 1{fixed}, position = {dodge})",
-      a = if (is.null(colour)) "" else "colour = colour_level, shape = colour_level, group = colour_level",
-      fixed = if (is.null(colour)) ", shape = 21, colour = figure_fills[1]" else "", dodge = dodge)
+    if (isTRUE(lines) && !is.null(colour)) "  ggplot2::geom_line(ggplot2::aes(colour = colour_level, group = colour_level), linewidth = 0.6, position = ggplot2::position_dodge(width = 0.5))",
+    .fill("  # {pct}% Wilson score confidence intervals (black, capped: they show beyond the point)", pct = pct),
+    .fill("  ggplot2::geom_errorbar(ggplot2::aes(ymin = lower, ymax = upper{a}), width = {w}, linewidth = 0.6, position = {dodge})",
+      a = if (is.null(colour)) "" else ", group = colour_level", w = if (is.null(colour)) "0.08" else "0.15",
+      dodge = dodge),
+    "  # the proportion: a filled point, as the means of ggfactorialrain()",
+    .fill("  ggplot2::geom_point(ggplot2::aes({a}), shape = 21, size = 3, colour = \"black\", stroke = 0.6{fixed}, position = {dodge})",
+      a = if (is.null(colour)) "" else "fill = colour_level, group = colour_level",
+      fixed = if (is.null(colour)) ", fill = figure_fills[1]" else "", dodge = dodge)
     # no percentage labels: beside side-by-side points they collide; the axis reads them
   )
   layers <- c(
@@ -216,9 +245,7 @@ recipe_proportion <- function(data, x, group = NULL, name = "plot", weights = NU
     if (!is.null(colour)) c(
       "  ggplot2::scale_colour_manual(values = figure_fills, name = NULL)",
       "  ggplot2::scale_fill_manual(values = figure_fills, name = NULL)",
-      .fill("  ggplot2::scale_shape_manual(values = rep(c(21, 24, 22, 23, 25), length.out = nlevels({name}_summary$colour_level)), name = NULL)",
-        name = name),
-      .fill("  ggplot2::guides(colour = ggplot2::guide_legend(title = {lt}), shape = ggplot2::guide_legend(title = {lt}), fill = ggplot2::guide_legend(title = {lt}))",
+      .fill("  ggplot2::guides(colour = ggplot2::guide_legend(title = {lt}), fill = ggplot2::guide_legend(title = {lt}))",
         lt = .lit(legend.title %||% colour))),
     .fill("  ggplot2::labs(x = {xlab}, y = {ylab}, title = {title}, subtitle = {sub}, caption = {caption})",
       xlab = if (is.null(xlab)) "NULL" else .lit(xlab),

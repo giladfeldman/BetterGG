@@ -1,3 +1,30 @@
+# BetterGG 0.2.6
+
+Fixes to how 0.2.5 figures look, found by reading rendered publication figures. No statistic
+changed.
+
+- **`ggproportion()` point style**: each interval is a black capped error bar drawn under a filled
+  marker with a black outline (as in `ggfactorialrain(style = "means")`), so the Wilson interval
+  is no longer hidden behind an open symbol. One marker shape for every group; colour alone tells
+  the groups apart.
+- **`bettergg_stats(ggproportion(...))`** now works: it returns the cell proportions with their
+  Wilson intervals, the chi-squared test and Cramer's V with its interval, as drawn.
+- **`combine_figures()`**: every panel letter is black and bold, set in the margin so it never
+  touches a panel title; a caption repeated on several panels (the same note) is printed once under
+  the whole figure; a panel whose legend was off (as `ggbetweenstats()` draws it) stays without one; a legend that
+  repeats an earlier panel's (same title, labels and colours, e.g. `ggproportion()` beside
+  `ggfactorialrain()`) is shown once. A scatter with marginal histograms keeps them inside a
+  combined figure.
+- **`ggmediation()`**: the a, b and d path estimates sit beside their arrow, on the side away from
+  the boxes, instead of across it. With `estimates =`, a box name passed as a variable
+  (`x = xname`, where `xname` holds the text) now shows that text, not the word "xname"; a box
+  name with an explicit line break (`"\n"`) is kept as written.
+- **Crowded axis numbers**: in a short panel (also each panel of `combine_figures()`, measured as
+  drawn) a numeric y axis with many breaks (a 1-10 scale) now
+  shows every third value, keeping both ends (1, 4, 7, 10), and `figure_lint()` reports any axis
+  whose labels still overlap. Breaks that are readable (0-100 by 20) are left alone. Axis labels never print on top of each other (`check.overlap`).
+- A long statistics title is never wrapped inside a confidence interval (`[a, b]` stays on one line).
+
 # BetterGG 0.2.5
 
 Publication figures: confidence intervals on every effect size, rain that never forms lines,

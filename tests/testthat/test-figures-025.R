@@ -187,7 +187,14 @@ test_that("ggproportion: Wilson intervals as prop.test, a named success level, c
   expect_match(sub_text(p), "CI[\"90%\"]", fixed = TRUE)
   # point style by default with colour; no per-condition tests
   g <- vapply(p$layers, function(l) class(l$geom)[1], "")
-  expect_true(all(c("GeomLinerange", "GeomPoint") %in% g))
+  expect_true(all(c("GeomErrorbar", "GeomPoint") %in% g))
+  # 0.2.6: capped black intervals drawn under a filled point of the means' size,
+  # so the interval shows beyond the marker (it was hidden behind an open circle)
+  expect_lt(which(g == "GeomErrorbar"), which(g == "GeomPoint"))
+  pt <- p$layers[[which(g == "GeomPoint")]]
+  expect_identical(pt$aes_params$shape, 21)
+  expect_identical(pt$aes_params$colour, "black")
+  expect_false("shape" %in% names(pt$mapping)) # one glyph, as ggfactorialrain(): their legends can merge
   expect_false("GeomText" %in% g)
   # es.ci = FALSE drops the interval of V only
   off <- ggproportion(d, out, group = A, colour = B, success = "Yes", stats = TRUE, es.ci = FALSE)
@@ -443,7 +450,71 @@ test_that("review round 2: combine_figures prints a panel's jitter note once, no
   cmb <- combine_figures(a, suppressWarnings(ggscatterstats(mtcars, wt, mpg, marginal = FALSE)))
   expect_identical(cmb$patches$annotation$caption, note)
   expect_true(all(vapply(cmb$patches$plots, function(q) is.null(q$labels$tag), logical(1))))
-  expect_identical(combine_figures(a, a, caption = "Mine")$patches$annotation$caption, paste0("Mine\n", note))
+  # with a caption of the caller's and a caption shared by both panels: one caption, each part once
+  two <- combine_figures(a, a, caption = "Mine")
+  txt <- paste(deparse(two$patches$annotation$caption), collapse = "")
+  panel_cap <- paste(deparse(a$labels$caption), collapse = "")
+  expect_true(grepl("Mine", txt, fixed = TRUE) && grepl(note, txt, fixed = TRUE))
+  expect_true(all(vapply(two$patches$plots, function(q) is.null(q$labels$caption), logical(1))))
+  expect_identical(combine_figures(ggplot2::ggplot(), ggplot2::ggplot(), caption = "Mine")$patches$annotation$caption, "Mine")
+})
+
+test_that("0.2.6: combine_figures letters, shared captions and hidden legends", {
+  a <- suppressWarnings(ggbetweenstats(mtcars, am, mpg, results.subtitle = FALSE))
+  b <- suppressWarnings(ggbetweenstats(mtcars, vs, mpg, results.subtitle = FALSE))
+  cmb <- combine_figures(a, b, ncol = 1)
+  # every letter black: a panel's grey jitter-note tag style never carries over
+  for (q in cmb$patches$plots) {
+    el <- ggplot2::calc_element("plot.tag", ggplot2::complete_theme(q$theme))
+    expect_identical(el$colour, "black")
+  }
+  # ggbetweenstats hides its x-colour legend; combining does not switch it on
+  for (q in cmb$patches$plots) {
+    expect_identical(ggplot2::calc_element("legend.position", ggplot2::complete_theme(q$theme)), "none")
+  }
+  # the same caption under every panel prints once, under the figure
+  m <- ggplot2::ggplot() + ggplot2::labs(caption = "Same note")
+  cm <- combine_figures(m, m, ggplot2::ggplot() + ggplot2::labs(caption = "Own note"), ncol = 1)
+  expect_identical(cm$patches$annotation$caption, "Same note")
+  caps <- vapply(seq_along(cm), function(i) cm[[i]]$labels$caption %||% "", "")
+  expect_identical(caps, c("", "", "Own note"))
+})
+
+test_that("0.2.6: save_figure thins crowded whole-number breaks of a short panel; lint flags crowding", {
+  d <- data.frame(g = rep(c("a", "b"), each = 30), y = rep(1:10, 6))
+  p <- ggplot2::ggplot(d, ggplot2::aes(g, y)) + ggplot2::geom_point() +
+    ggplot2::scale_y_continuous(breaks = 1:10)
+  # control: unfitted in a 1.8-inch-high figure the ten labels crowd
+  expect_true("overlap" %in% figure_lint(p, width = 7.2, height = 1.8)$check)
+  f <- BetterGG:::.fit_titles(p, 7.2, 1.8)
+  br <- f$scales$get_scales("y")$breaks
+  expect_equal(br, c(1, 4, 7, 10)) # every third, both ends kept
+  expect_false("overlap" %in% figure_lint(f, width = 7.2, height = 1.8)$check)
+  # a tall figure keeps every whole number
+  expect_equal(sort(BetterGG:::.fit_titles(p, 7.2, 6)$scales$get_scales("y")$breaks), 1:10)
+  # readable breaks are left alone: 0-100 by 20 in the same short panel keeps its top label
+  q <- ggplot2::ggplot(data.frame(g = c("a", "b"), y = c(0, 100)), ggplot2::aes(g, y)) +
+    ggplot2::geom_point() + ggplot2::scale_y_continuous(breaks = seq(0, 100, 20))
+  expect_false("overlap" %in% figure_lint(q, width = 7.2, height = 1.8)$check)
+  expect_equal(BetterGG:::.fit_titles(q, 7.2, 1.8)$scales$get_scales("y")$breaks, seq(0, 100, 20))
+})
+
+test_that("0.2.6: a wrapped text subtitle never splits an interval", {
+  s <- ggplot2::ggplot() + ggplot2::labs(subtitle = paste("Indirect effect (a1xb1) = 0.24, 95% CI [0.14, 0.40];",
+    "Indirect effect (a2xb2) = 0.12, 95% CI [0.05, 0.19]"))
+  f <- BetterGG:::.fit_titles(s, 2.5, 3)
+  lines <- strsplit(f$labels$subtitle, "\n", fixed = TRUE)[[1]]
+  expect_gt(length(lines), 1L)
+  expect_false(any(grepl("\\[[^]]*$", lines))) # no line ends inside an open bracket
+  # every width from 1.6 to 5 inches (0.2.5 split an interval at 9 of these 18)
+  txt <- paste("a = 0.24, 95% CI [0.14, 0.40]; b = 0.12, 95% CI [0.05, 0.19];",
+    "c = -0.31, 95% CI [-0.52, -0.11]; d = 0.02, 95% CI [-0.04, 0.08]")
+  split_at <- Filter(function(w) {
+    l <- strsplit(BetterGG:::.fit_titles(ggplot2::ggplot() + ggplot2::labs(subtitle = txt), w, 3)$labels$subtitle,
+      "\n", fixed = TRUE)[[1]]
+    any(grepl("\\[[^]]*$", l))
+  }, seq(1.6, 5, by = 0.2))
+  expect_length(split_at, 0L)
 })
 
 test_that("release QA: a pairwise note too long for a short panel moves into the caption", {
@@ -483,4 +554,76 @@ test_that("scatter: jitter amounts the user sets are kept but bounded at the dat
   expect_true(all(s$x >= 4 & s$x <= 8 & s$y >= 3 & s$y <= 5))
   expect_gt(diff(range(s$y[mtcars$gear == 4])), 0.05) # the user's amount is used
   expect_false(is.null(p$labels$tag))
+})
+
+test_that("0.2.6: ggproportion returns the statistics it draws (cells, test, V interval)", {
+  set.seed(3)
+  d <- data.frame(A = rep(c("a1", "a2", "a3"), each = 40), B = rep(c("b1", "b2"), 60))
+  d$out <- ifelse(runif(120) < ifelse(d$A == "a3", 0.3, 0.6), "Yes", "No")
+  p <- ggproportion(d, out, group = A, colour = B, success = "Yes", stats = TRUE)
+  st <- bettergg_stats(p)
+  expect_true(all(c("cells", "test", "es_interval") %in% names(st)))
+  # every cell's Wilson interval equals prop.test's (no continuity correction)
+  for (i in seq_len(nrow(st$cells))) {
+    r <- st$cells[i, ]
+    k <- sum(d$out == "Yes" & d$A == r$A & d$B == r$B); n <- sum(d$A == r$A & d$B == r$B)
+    expect_equal(c(r$lower, r$upper), as.numeric(stats::prop.test(k, n, correct = FALSE)$conf.int), tolerance = 1e-10)
+  }
+  # the printed V interval is the one stored
+  sub <- paste(deparse(p$labels$subtitle), collapse = "")
+  expect_match(sub, paste0("\"", BetterGG:::.apa_decimals(st$es_interval$conf.high, bounded = TRUE), "\" * \"]\""), fixed = TRUE)
+  expect_equal(st$es_interval$conf.level, 0.90)
+  expect_null(bettergg_stats(ggproportion(d, out, group = A, success = "Yes"))$test)
+})
+
+test_that("0.2.6: a scatter with marginal histograms keeps them inside combine_figures and saves", {
+  skip_if_not_installed("ggside")
+  set.seed(1)
+  a <- ggscatterstats(mtcars, wt, mpg, bf.message = FALSE)
+  expect_true(inherits(a, "ggside::ggside") || inherits(a, "ggside"))
+  cm <- combine_figures(a, ggbetweenstats(mtcars, cyl, mpg, bf.message = FALSE), ncol = 1)
+  expect_true(inherits(cm[[1]], "ggside::ggside") || inherits(cm[[1]], "ggside"))
+  f <- file.path(tempdir(), "bgg-marginal-combine.png")
+  on.exit(unlink(f), add = TRUE)
+  expect_no_error(save_figure(cm, f, width = "double", height = 8))
+  expect_gt(file.size(f), 0)
+})
+
+test_that("0.2.6: combine_figures shows a legend repeated across panels once", {
+  set.seed(1)
+  d <- data.frame(f = factor(rep(c("Run", "Picnic", "Fast"), each = 60)),
+    cause = factor(rep(c("War", "Child", "Park"), 60), levels = c("War", "Child", "Park")),
+    y = sample(1:10, 180, TRUE), yes = rbinom(180, 1, .6))
+  a <- ggproportion(d, yes, f, colour = cause, style = "point")
+  b <- ggfactorialrain(d, f, y, cause, style = "means")
+  expect_length(BetterGG:::.legend_keys(a), 1L)
+  expect_length(BetterGG:::.legend_keys(b), 1L)
+  expect_identical(BetterGG:::.legend_keys(a)[[1]]$text, BetterGG:::.legend_keys(b)[[1]]$text)
+  cm <- combine_figures(a, b, ncol = 1)
+  expect_length(BetterGG:::.legend_keys(cm[[1]]), 1L) # the first keeps its legend
+  expect_length(BetterGG:::.legend_keys(cm[[2]]), 0L) # the repeat is dropped
+  # control: a legend with other labels is kept
+  d2 <- d
+  d2$cause <- factor(d2$cause, labels = c("A", "B", "C"))
+  cm2 <- combine_figures(a, ggfactorialrain(d2, f, y, cause, style = "means"), ncol = 1)
+  expect_length(BetterGG:::.legend_keys(cm2[[2]]), 1L)
+  # guides = "keep" leaves every legend alone
+  expect_length(BetterGG:::.legend_keys(combine_figures(a, b, ncol = 1, guides = "keep")[[2]]), 1L)
+})
+
+test_that("0.2.6: combined figures thin crowded breaks by each panel's drawn height", {
+  set.seed(1)
+  d <- data.frame(f = factor(rep(c("Run", "Picnic", "Fast"), each = 60)),
+    cause = factor(rep(c("War", "Child", "Park"), 60), levels = c("War", "Child", "Park")),
+    y = sample(1:10, 180, TRUE))
+  mk <- function() ggfactorialrain(d, f, y, cause, style = "means", y.limits = c(1, 10))
+  cm <- combine_figures(mk(), mk(), mk(), ncol = 1, caption = "A caption under the figure.")
+  # control: as built, the ten labels of each panel crowd at 7.2 x 8 in
+  expect_true("overlap" %in% figure_lint(cm, width = 7.2, height = 8)$check)
+  ph <- BetterGG:::.patch_panel_heights(cm, 7.2, 8)
+  expect_true(all(is.finite(ph)) && all(ph < 8 / 3)) # the legend and caption take room first
+  f <- BetterGG:::.fit_titles(cm, 7.2, 8)
+  for (i in 1:3) expect_lt(length(f[[i]]$scales$get_scales("y")$breaks), 10L)
+  # an equal share of the page (8 / 3 in each) left this figure crowded; measured heights do not
+  expect_false("overlap" %in% figure_lint(f, width = 7.2, height = 8)$check)
 })

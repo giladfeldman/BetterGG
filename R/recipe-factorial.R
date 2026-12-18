@@ -186,7 +186,7 @@ recipe_factorialrain <- function(data, x, y, colour = NULL, facet = NULL, covari
     if (!intervals_only) "  # the y axis covers the data (or the response scale): whole numbers of a short scale"
     else "  # the y axis covers the intervals drawn (or the response scale): round numbers",
     .fill(paste0("  ggplot2::scale_y_continuous(breaks = figure_axis_breaks({drawn}, {lim}),\n",
-      "    guide = ggplot2::guide_axis(cap = \"both\"))"), drawn = if (!intervals_only) .fill("{name}_data[[{ys}]]", name = name, ys = v$ys) else
+      "    guide = ggplot2::guide_axis(cap = \"both\", check.overlap = TRUE))"), drawn = if (!intervals_only) .fill("{name}_data[[{ys}]]", name = name, ys = v$ys) else
       .fill("c({name}_means$lower.CL, {name}_means$upper.CL)", name = name), lim = lim),
     if (!is.null(y.limits)) .fill("  ggplot2::expand_limits(y = {lim})", lim = lim)
     else if (intervals_only) .fill("  ggplot2::expand_limits(y = range(figure_axis_breaks({drawn}, NULL)))", drawn = if (!intervals_only) .fill("{name}_data[[{ys}]]", name = name, ys = v$ys) else

@@ -14,7 +14,7 @@ A data frame, or a list of data frames (e.g. \code{tests} and \code{means}
 for \code{\link[=ggfactorialrain]{ggfactorialrain()}}); \code{NULL} when the figure carries none.
 }
 \description{
-BetterGG's own figures (\code{\link[=ggfactorialrain]{ggfactorialrain()}}, and the mediation and
+BetterGG's own figures (\code{\link[=ggfactorialrain]{ggfactorialrain()}}, \code{\link[=ggproportion]{ggproportion()}} and the mediation and
 moderation plots) keep every statistic they print, unrounded, with the
 figure. Use it to check a figure against the analysis of record, or to
 report the numbers in a table. For the 'ggstatsplot' functions use

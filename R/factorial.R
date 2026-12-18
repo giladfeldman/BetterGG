@@ -169,7 +169,7 @@ ggfactorialrain <- function(data, x, y, colour = NULL, facet = NULL, covariates 
     ggplot2::scale_x_continuous(breaks = seq_len(nlevels(d[[x]])), labels = levels(d[[x]])) +
     # the y axis covers what is drawn (the data, or only the intervals in the
     # means style without points) or y.limits: whole numbers of a short scale, else round numbers
-    ggplot2::scale_y_continuous(breaks = y_breaks, guide = ggplot2::guide_axis(cap = "both")) +
+    ggplot2::scale_y_continuous(breaks = y_breaks, guide = ggplot2::guide_axis(cap = "both", check.overlap = TRUE)) +
     (if (!is.null(y.limits) || intervals_only) ggplot2::expand_limits(y = y.limits %||% range(y_breaks))) +
     ggplot2::scale_colour_manual(values = colours) +
     ggplot2::scale_fill_manual(values = fills) +
@@ -364,7 +364,7 @@ delayedAssign(".factorial_env", local({
 
 #' The statistics drawn on a BetterGG figure, as data
 #'
-#' BetterGG's own figures ([ggfactorialrain()], and the mediation and
+#' BetterGG's own figures ([ggfactorialrain()], [ggproportion()] and the mediation and
 #' moderation plots) keep every statistic they print, unrounded, with the
 #' figure. Use it to check a figure against the analysis of record, or to
 #' report the numbers in a table. For the 'ggstatsplot' functions use

@@ -328,7 +328,7 @@
   sc <- plot$scales$get_scales("y")
   new <- if (is.null(sc)) ggplot2::scale_y_continuous() else sc$clone()
   new$breaks <- breaks
-  new$guide <- ggplot2::guide_axis(cap = "both")
+  new$guide <- ggplot2::guide_axis(cap = "both", check.overlap = TRUE)
   suppressMessages(plot + new)
 }
 

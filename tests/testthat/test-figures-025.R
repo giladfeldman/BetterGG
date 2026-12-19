@@ -812,3 +812,37 @@ test_that("consult round 2 (Sol 5, Sonnet 5): the V interval is returned only wh
   e2$bgg_plot$labels$subtitle <- if (is.expression(sub)) as.expression(lab2) else lab2
   expect_null(BetterGG:::.proportion_stats(e2, TRUE, 0.90)$es_interval)
 })
+
+test_that("consult round 3 (Sol 13): fitting a figure it cannot thin builds it no more often", {
+  calls <- 0L
+  p <- ggplot2::ggplot(mtcars, ggplot2::aes(factor(cyl), mpg)) +
+    ggplot2::stat_summary(fun = function(x) {
+      calls <<- calls + 1L
+      mean(x)
+    }, geom = "point")
+  BetterGG:::.fit_titles(p, 7, 4, thin = FALSE)
+  without <- calls
+  calls <- 0L
+  BetterGG:::.fit_titles(p, 7, 4)
+  expect_identical(calls, without)
+})
+
+test_that("consult round 3 (Sol 1): a label function is thinned only on breaks given in order and all drawn", {
+  d <- data.frame(g = rep(c("a", "b"), each = 30), y = rep(1:10, 6))
+  base <- ggplot2::ggplot(d, ggplot2::aes(g, y)) + ggplot2::geom_point()
+  thin <- function(p) suppressMessages(BetterGG:::.fit_titles(p, 7.2, 1.8))$scales$get_scales("y")$breaks
+  lf <- function(b) paste0(b, "x")
+  expect_equal(thin(base + ggplot2::scale_y_continuous(breaks = 10:1, labels = lf)), 10:1)
+  expect_equal(thin(base + ggplot2::scale_y_continuous(breaks = 0:12, labels = lf, limits = c(1, 10))), 0:12)
+  expect_equal(thin(base + ggplot2::scale_y_continuous(breaks = 1:10, labels = lf)), c(1, 4, 7, 10)) # control
+})
+
+test_that("consult round 3 (Sonnet): fitting changes breaks and text only, never the drawn data", {
+  d <- data.frame(g = rep(c("a", "b"), each = 30), y = rep(1:10, 6))
+  p <- ggplot2::ggplot(d, ggplot2::aes(g, y)) + ggplot2::geom_point() + ggplot2::scale_y_continuous(breaks = 1:10) +
+    ggplot2::labs(subtitle = "A subtitle long enough to wrap onto more than one line in this narrow figure")
+  f <- suppressMessages(BetterGG:::.fit_titles(p, 3, 2))
+  expect_equal(f$scales$get_scales("y")$breaks, c(1, 4, 7, 10)) # it did thin
+  strip <- function(x) lapply(ggplot2::ggplot_build(x)$data, as.data.frame)
+  expect_identical(strip(f), strip(p))
+})

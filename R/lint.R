@@ -237,7 +237,7 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
   }, add = TRUE)
   for (i in seq_len(n)) {
     p <- plot[[i]]
-    if (!inherits(p, "ggplot") || inherits(p, "patchwork")) next
+    if (!inherits(p, "ggplot") || inherits(p, "patchwork") || is.na(.thin_scale_index(p))) next
     theme <- tryCatch(ggplot2::complete_theme(p$theme), error = function(e) ggplot2::theme_get() + p$theme)
     gt <- tryCatch(ggplot2::ggplotGrob(p), error = function(e) NULL)
     plot[[i]] <- .thin_y_breaks(p, gt, theme, h, panel_h = ph[i])
@@ -380,7 +380,7 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
   }
   # crowded y breaks are thinned last, from the panel height left once the
   # titles have wrapped (a wrapped title takes height from the panel)
-  if (isTRUE(thin)) {
+  if (isTRUE(thin) && !is.na(.thin_scale_index(plot))) {
     theme <- tryCatch(ggplot2::complete_theme(plot$theme), error = function(e) ggplot2::theme_get() + plot$theme)
     gt <- tryCatch(ggplot2::ggplotGrob(plot), error = function(e) NULL)
     plot <- .thin_y_breaks(plot, gt, theme, height)
@@ -444,6 +444,28 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
   plot
 }
 
+# The index of the y scale .thin_y_breaks() may thin, or NA: read from the
+# plot alone (nothing is built), so a figure it cannot thin is never rebuilt.
+.thin_scale_index <- function(plot) {
+  if (!inherits(plot, "ggplot") || !inherits(plot$coordinates, "CoordCartesian") ||
+    inherits(plot$coordinates, "CoordFlip") || !is.null(plot$coordinates$limits$y) ||
+    !inherits(plot$facet, "FacetNull")) return(NA_integer_)
+  i <- which(vapply(plot$scales$scales, function(s) "y" %in% s$aesthetics, logical(1)))[1]
+  if (is.na(i)) return(NA_integer_)
+  sc <- plot$scales$scales[[i]]
+  br <- sc$breaks
+  if (!is.numeric(br) || length(br) < 4L || anyNA(br)) return(NA_integer_)
+  trans <- tryCatch(sc$get_transformation()$name, error = function(e) sc$trans$name)
+  # a secondary axis that draws nothing (dup_axis(breaks = NULL, labels = NULL),
+  # as the raincloud layout adds for its pairwise note) does not block thinning
+  sec <- sc$secondary.axis
+  blank_sec <- inherits(sec, "AxisSecondary") && is.null(sec$breaks) && is.null(sec$labels)
+  if (!identical(trans, "identity") || !(inherits(sc$labels, "waiver") || is.function(sc$labels)) ||
+    !(is.null(sec) || inherits(sec, "waiver") || blank_sec) ||
+    !identical(sc$position %||% "left", "left")) return(NA_integer_)
+  i
+}
+
 # Whole-number breaks of a short scale (1 to 10) are all labelled; in a short
 # panel their labels crowd. When the labels would sit closer than 1.2 line
 # heights (figure_lint() calls 1.2 crowded; thinning starts at 1.35, as its panel height is estimated), keep every k-th break or
@@ -456,28 +478,21 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
 # no step keeps both ends, the breaks stay and figure_lint() reports the
 # crowding. The axis range is unchanged.
 .thin_y_breaks <- function(plot, gt, theme, height, panel_h = NA_real_) {
-  if (is.null(gt) || !inherits(plot$coordinates, "CoordCartesian") || inherits(plot$coordinates, "CoordFlip") ||
-    !is.null(plot$coordinates$limits$y) || !inherits(plot$facet, "FacetNull")) return(plot)
-  i <- which(vapply(plot$scales$scales, function(s) "y" %in% s$aesthetics, logical(1)))[1]
-  if (is.na(i)) return(plot)
+  i <- .thin_scale_index(plot)
+  if (is.null(gt) || is.na(i)) return(plot)
   sc <- plot$scales$scales[[i]]
   br <- sc$breaks
-  if (!is.numeric(br) || length(br) < 4L || anyNA(br)) return(plot)
-  trans <- tryCatch(sc$get_transformation()$name, error = function(e) sc$trans$name)
-  # a secondary axis that draws nothing (dup_axis(breaks = NULL, labels = NULL),
-  # as the raincloud layout adds for its pairwise note) does not block thinning
-  sec <- sc$secondary.axis
-  blank_sec <- inherits(sec, "AxisSecondary") && is.null(sec$breaks) && is.null(sec$labels)
-  if (!identical(trans, "identity") || !(inherits(sc$labels, "waiver") || is.function(sc$labels)) ||
-    !(is.null(sec) || inherits(sec, "waiver") || blank_sec) ||
-    !identical(sc$position %||% "left", "left")) return(plot)
   # the breaks drawn: those inside the expanded range (ggplot2 drops the rest),
   # and that range as the span the panel height covers
   pp <- tryCatch(suppressWarnings(suppressMessages(ggplot2::ggplot_build(plot)))$layout$panel_params[[1]]$y,
     error = function(e) NULL)
   rng <- pp$continuous_range %||% pp$range$range
   if (!is.numeric(rng) || length(rng) != 2L || any(!is.finite(rng))) return(plot)
-  br <- sort(br[br >= min(rng) - 1e-9 * diff(range(rng)) & br <= max(rng) + 1e-9 * diff(range(rng))])
+  inside <- br >= min(rng) - 1e-9 * diff(range(rng)) & br <= max(rng) + 1e-9 * diff(range(rng))
+  # a label function sees the breaks as given: compared only when they are
+  # given in order and all drawn, so its labels are the ones on the figure
+  if (is.function(sc$labels) && (is.unsorted(br) || !all(inside))) return(plot)
+  br <- sort(br[inside])
   if (length(br) < 4L) return(plot)
   d <- diff(br)
   if (any(abs(d - d[1]) > 1e-8 * max(1, abs(d[1])))) return(plot) # uneven: left for figure_lint()

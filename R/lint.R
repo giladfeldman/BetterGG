@@ -72,6 +72,8 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
     for (g in unique(boxes$grob)) {
       b <- boxes[boxes$grob == g & boxes$rot == 0, , drop = FALSE]
       if (nrow(b) < 3L || diff(range((b$left + b$right) / 2)) > max(b$right - b$left)) next
+      # axis numbers only (1, -.5, 20%, $40): annotations and data labels are left out
+      if (!all(grepl("^[-+\u2212]?[$]?[0-9]*[.]?[0-9]+(e[-+]?[0-9]+)?[%]?$", trimws(b$text), perl = TRUE))) next
       cy <- sort((b$bottom + b$top) / 2)
       gap <- min(diff(cy))
       line <- 1.2 * stats::median(b$size, na.rm = TRUE) / 72
@@ -348,7 +350,7 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
       words <- unlist(strsplit(paste(label, collapse = " "), "\n", fixed = TRUE))
       # an interval "[a, b]" is never split across lines (its space is held
       # by a placeholder while wrapping)
-      words <- gsub("(\\[[^]\n]*?), ", "\\1\001", words, perl = TRUE)
+      words <- gsub("(\\[[^]\n]*?),[ \t]+", "\\1\001", words, perl = TRUE)
       for (chars in seq(max(nchar(words)), 10L, by = -2L)) {
         wrapped <- gsub("\001", ", ", paste(unlist(lapply(words, function(w) strwrap(w, chars))), collapse = "\n"),
           fixed = TRUE)
@@ -431,17 +433,30 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
 }
 
 # Whole-number breaks of a short scale (1 to 10) are all labelled; in a short
-# panel their labels crowd. When the labels would sit closer than 1.5 line
-# heights, keep every k-th break and both ends where possible (1, 4, 7, 10).
-# Only explicit numeric breaks are thinned; the axis range is unchanged.
+# panel their labels crowd. When the labels would sit closer than 1.2 line
+# heights (figure_lint() calls 1.2 crowded; thinning starts at 1.35, as its panel height is estimated), keep every k-th break or
+# round numbers between the ends, always with both ends (1, 4, 7, 10; 0, 50,
+# 100), and say so. Only evenly spaced explicit numeric breaks
+# of a plain left y axis are thinned (labels by default or by a function): never
+# a scale with a vector of labels of its own, a
+# transformed (log, reversed) or zoomed scale, a secondary axis or a facetted
+# plot. If no step keeps both ends, the breaks stay and figure_lint() reports
+# the crowding. The axis range is unchanged.
 .thin_y_breaks <- function(plot, gt, theme, height, panel_h = NA_real_) {
-  if (is.null(gt) || inherits(plot$coordinates, "CoordFlip")) return(plot)
+  if (is.null(gt) || !inherits(plot$coordinates, "CoordCartesian") || inherits(plot$coordinates, "CoordFlip") ||
+    !is.null(plot$coordinates$limits$y) || !inherits(plot$facet, "FacetNull")) return(plot)
   i <- which(vapply(plot$scales$scales, function(s) "y" %in% s$aesthetics, logical(1)))[1]
   if (is.na(i)) return(plot)
   sc <- plot$scales$scales[[i]]
   br <- sc$breaks
-  if (!is.numeric(br) || length(br) < 4L) return(plot)
+  if (!is.numeric(br) || length(br) < 4L || anyNA(br)) return(plot)
+  trans <- tryCatch(sc$get_transformation()$name, error = function(e) sc$trans$name)
+  if (!identical(trans, "identity") || !(inherits(sc$labels, "waiver") || is.function(sc$labels)) ||
+    !(is.null(sc$secondary.axis) || inherits(sc$secondary.axis, "waiver")) ||
+    !identical(sc$position %||% "left", "left")) return(plot)
   br <- sort(br)
+  d <- diff(br)
+  if (any(abs(d - d[1]) > 1e-8 * max(1, abs(d[1])))) return(plot) # uneven: left for figure_lint()
   cells <- gt$layout[grepl("^panel", gt$layout$name), , drop = FALSE]
   if (!nrow(cells)) return(plot)
   if (!is.finite(panel_h)) panel_h <- tryCatch({
@@ -453,20 +468,55 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
   lim <- tryCatch(ggplot2::layer_scales(plot)$y$dimension(), error = function(e) range(br))
   span <- diff(range(c(lim, br)))
   if (!is.finite(span) || span <= 0) return(plot)
-  line_h <- (el$size %||% 9) / 72
-  per_step <- panel_h * min(diff(br)) / span # inches between neighbouring labels
-  if (per_step >= 1.2 * line_h) return(plot) # same spacing figure_lint calls crowded
+  # the size the axis numbers are drawn at (the panel's theme can differ from
+  # it, e.g. a partial theme completed with ggplot2's default)
+  line_h <- (.axis_text_size(gt) %||% el$size %||% 9) / 72
+  per_step <- panel_h * d[1] / span # inches between neighbouring labels
+  # 1.35, not lint's 1.2: the panel height here is an estimate (a few % off the drawn one)
+  if (per_step >= 1.35 * line_h) return(plot)
   n <- length(br)
+  # candidates that keep both ends: every k-th break (k dividing the steps:
+  # 1, 4, 7, 10) or round numbers between the ends (0, 50, 100); the one with
+  # the most labels that still fit
+  fits <- function(b) length(b) >= 2L && panel_h * min(diff(b)) / span >= 1.35 * line_h
   steps <- 2:max(2L, n - 1L)
-  fits <- steps[per_step * steps >= 1.2 * line_h]
-  if (!length(fits)) return(plot)
-  ends <- fits[(n - 1L) %% fits == 0L & fits <= min(fits) + 1L]
-  k <- if (length(ends)) ends[1] else fits[1]
+  cands <- lapply(steps[(n - 1L) %% steps == 0L], function(k) br[seq(1L, n, by = k)])
+  for (m in seq_len(n - 2L) + 1L) {
+    pr <- pretty(range(br), n = m)
+    if (isTRUE(all.equal(range(pr), range(br))) && all(abs(diff(pr) - diff(pr)[1]) < 1e-8 * max(1, abs(diff(pr)[1])))) {
+      cands[[length(cands) + 1L]] <- pr
+    }
+  }
+  cands <- Filter(function(b) length(b) < n && fits(b), cands)
+  if (!length(cands)) return(plot)
+  best <- cands[[which.max(lengths(cands))]]
   new <- sc$clone()
-  new$breaks <- br[seq(1L, n, by = k)]
+  new$breaks <- best
   plot$scales <- plot$scales$clone()
   plot$scales$scales[[i]] <- new
+  message("BetterGG: y-axis labels thinned to ", paste(format(new$breaks, trim = TRUE), collapse = ", "),
+    " to fit the panel (save_figure(fit = FALSE) keeps every break).")
   plot
+}
+
+# Font size (pt) of the left y axis numbers as drawn in a plot's gtable; NULL
+# when it cannot be read.
+.axis_text_size <- function(gt) {
+  i <- which(grepl("^axis-l", gt$layout$name))
+  if (!length(i)) return(NULL)
+  find <- function(x, fs = NULL, cex = 1, depth = 0L) {
+    if (depth > 12L || is.null(x)) return(NULL)
+    if (is.numeric(x$gp$fontsize) && length(x$gp$fontsize)) fs <- x$gp$fontsize[1]
+    if (is.numeric(x$gp$cex) && length(x$gp$cex)) cex <- cex * x$gp$cex[1]
+    if (inherits(x, "text") && length(x$label) && !is.null(fs)) return(fs * cex)
+    kids <- c(if (inherits(x, "gTree")) x$children, if (inherits(x, "gtable")) x$grobs)
+    for (k in kids) {
+      r <- find(k, fs, cex, depth + 1L)
+      if (!is.null(r)) return(r)
+    }
+    NULL
+  }
+  tryCatch(find(gt$grobs[[i[1]]]), error = function(e) NULL)
 }
 
 # A note added under an existing caption (plotmath or text) as a second line.

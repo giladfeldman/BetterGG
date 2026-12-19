@@ -262,3 +262,19 @@ test_that("0.2.6: path estimates sit beside their arrow, on its outer side, neve
     expect_equal(hj[d$path == "b1"], 0)
   }
 })
+
+test_that("consult 2026-12-19 (Sol 17): a label name is evaluated once", {
+  est <- data.frame(path = c("a1", "b1", "cp", "c", "ind1"), est = c(0.45, 0.30, 0.004, 0.139, 0.135),
+    ci.low = c(0.30, 0.10, -0.0021, 0.01, 0.05), ci.high = c(0.60, 0.50, 0.0062, 0.27, 0.22))
+  env <- new.env()
+  env$n <- 0L
+  makeActiveBinding("lbl", function() {
+    env$n <- env$n + 1L
+    if (env$n == 1L) "First text" else "Second text"
+  }, env)
+  p <- eval(quote(ggmediation(estimates = est, x = lbl, m = "M", y = "Y")), list(est = est), env)
+  txt <- plot_text(p)
+  expect_true("First text" %in% txt)
+  expect_false("Second text" %in% txt)
+  expect_identical(env$n, 1L)
+})

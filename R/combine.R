@@ -60,11 +60,16 @@ combine_figures <- function(..., ncol = NULL, nrow = NULL, labels = "A", guides 
     }
     p
   })
-  # a caption shared by several panels (the same note under each) is printed
-  # once, under the combined figure
-  caps <- vapply(plots, function(p) if (inherits(p, "ggplot") && !is.null(p$labels$caption))
-    paste(deparse(p$labels$caption), collapse = "") else NA_character_, character(1))
-  shared <- unique(caps[!is.na(caps) & duplicated(caps)])
+  # a caption shown under every panel (the same note under each) is printed
+  # once, under the combined figure; one shared by only some panels stays with
+  # them (under the figure it would read as covering every panel)
+  caps <- vapply(plots, function(p) {
+    if (!inherits(p, "ggplot") || inherits(p, "patchwork") || is.null(p$labels$caption)) return(NA_character_)
+    el <- tryCatch(ggplot2::calc_element("plot.caption", ggplot2::complete_theme(p$theme)), error = function(e) NULL)
+    if (inherits(el, "element_blank")) return(NA_character_)
+    paste(deparse(p$labels$caption, control = c("keepNA", "keepInteger", "niceNames", "showAttributes")), collapse = "")
+  }, character(1))
+  shared <- if (length(plots) > 1L && !anyNA(caps) && length(unique(caps)) == 1L) caps[1] else character()
   lifted <- list()
   for (key in shared) {
     first <- which(caps == key)[1]
@@ -133,22 +138,32 @@ combine_figures <- function(..., ncol = NULL, nrow = NULL, labels = "A", guides 
   for (g in params) {
     key <- g$key
     if (!is.data.frame(key) || !".label" %in% names(key)) next
-    aes <- intersect(c("colour", "fill"), names(key))
-    if (!length(aes)) next
-    vals <- vapply(seq_len(nrow(key)), function(r) paste(sort(unique(unlist(key[r, aes]))), collapse = "+"), "")
-    out[[length(out) + 1L]] <- list(aes = aes, text = paste(c(paste(g$title, collapse = " "),
-      paste0(as.character(key$.label), "=", vals)), collapse = "|"))
+    aes <- setdiff(names(key)[!startsWith(names(key), ".")], c("x", "y"))
+    if (!length(aes) || !any(c("colour", "fill") %in% aes)) next
+    # colour and fill may stand for one another (one panel fills its points,
+    # another colours its lines); every other aesthetic must be the same
+    other <- setdiff(aes, c("colour", "fill"))
+    hue <- intersect(c("colour", "fill"), aes)
+    rows <- lapply(seq_len(nrow(key)), function(r) list(label = as.character(key$.label[r]),
+      hue = sort(unique(as.character(unlist(key[r, hue])))),
+      other = lapply(other, function(a) as.character(key[[a]][r]))))
+    out[[length(out) + 1L]] <- list(aes = aes, sig = list(title = as.character(g$title), other = sort(other),
+      rows = rows))
   }
   out
 }
 
 .drop_repeated_legends <- function(plots) {
-  seen <- character()
+  seen <- list()
   lapply(plots, function(p) {
     keys <- .legend_keys(p)
     drop <- character()
     for (k in keys) {
-      if (k$text %in% seen) drop <- c(drop, k$aes) else seen <<- c(seen, k$text)
+      if (any(vapply(seen, identical, logical(1), k$sig))) {
+        drop <- c(drop, k$aes)
+        message("BetterGG: the legend \"", paste(k$sig$title, collapse = " "),
+          "\" repeats one in an earlier panel and is shown once (guides = \"keep\" shows each).")
+      } else seen <<- c(seen, list(k$sig))
     }
     if (length(drop)) {
       off <- stats::setNames(rep(list("none"), length(unique(drop))), unique(drop))

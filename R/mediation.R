@@ -214,22 +214,20 @@ mediation_table <- function(data, x, m, y, ...) {
 
 # With supplied estimates there are no columns: x, m and y are only box
 # labels. A name that holds text in the caller's scope (x = xname, or a
-# function's argument) gives that text, not the name itself.
+# function's argument) gives that text, not the name itself. The name is
+# evaluated once; any other name is its own label. NULL: not such a name.
 .med_label_value <- function(quo) {
   expr <- rlang::quo_get_expr(quo)
-  if (is.symbol(expr)) {
-    value <- tryCatch(rlang::eval_tidy(quo), error = function(e) NULL)
-    if (is.character(value) && length(value) >= 1L && !anyNA(value)) return(quo)
-    return(rlang::quo_set_expr(quo, as.character(expr)))
-  }
-  quo
+  if (!is.symbol(expr)) return(NULL)
+  value <- tryCatch(rlang::eval_tidy(quo), error = function(e) NULL)
+  if (is.character(value) && length(value) >= 1L && !anyNA(value)) return(value)
+  as.character(expr)
 }
 
 .med_name_or <- function(quo, default) {
   if (rlang::quo_is_missing(quo) || rlang::quo_is_null(quo)) return(default)
-  quo <- .med_label_value(quo)
-  if (is.symbol(rlang::quo_get_expr(quo))) {
-    value <- rlang::eval_tidy(quo)
+  value <- .med_label_value(quo)
+  if (!is.null(value)) {
     if (length(value) != 1L) stop("BetterGG: give one label.", call. = FALSE)
     return(value)
   }
@@ -238,8 +236,8 @@ mediation_table <- function(data, x, m, y, ...) {
 
 .med_names_or <- function(quo, default) {
   if (rlang::quo_is_missing(quo) || rlang::quo_is_null(quo)) return(default)
-  quo <- .med_label_value(quo)
-  if (is.symbol(rlang::quo_get_expr(quo))) return(rlang::eval_tidy(quo))
+  value <- .med_label_value(quo)
+  if (!is.null(value)) return(value)
   .med_names(quo)
 }
 

@@ -57,8 +57,9 @@
 #' @param legend.title Title of the `colour` legend (default: its name).
 #' @param wrap_width Wrap group labels at this many characters.
 #' @return A `ggplot` object; [bettergg_stats()] returns the drawn statistics
-#'   (`cells`: proportions with Wilson intervals; with `stats = TRUE`, `test` and
-#'   `es_interval`, the interval of Cramer's V printed in the subtitle).
+#'   (`cells`: proportions with Wilson intervals; with `stats = TRUE`, `test`,
+#'   the chi-squared test without an interval, and `es_interval`, the interval
+#'   of Cramer's V, only when the subtitle prints it).
 #' @examples
 #' ggproportion(mtcars, am, group = cyl)
 #' ggproportion(mtcars, am, group = cyl, colour = vs, lines = TRUE, stats = TRUE)
@@ -83,19 +84,28 @@ ggproportion <- function(data, x, group = NULL, colour = NULL, success = NULL, s
 
 # The statistics a ggproportion() figure draws, unrounded: each cell's
 # proportion with its Wilson interval and, with stats = TRUE, the omnibus test
-# (statsExpressions' row, as in ggbarstats()) and the interval of Cramer's V
-# drawn in the subtitle (two-sided, es.conf.level), recomputed exactly as the
-# subtitle's own figure_es_ci() does.
+# (statsExpressions' row, as in ggbarstats(), without its own interval columns:
+# the figure prints a recomputed one or none) and the interval of Cramer's V
+# (two-sided, es.conf.level), recomputed as the subtitle's figure_es_ci() does
+# and returned only when the subtitle drawn prints exactly those bounds.
 .proportion_stats <- function(env, es_ci, es.conf.level) {
   cells <- as.data.frame(env$bgg_summary)
   test <- if (is.data.frame(env$bgg_test)) as.data.frame(env$bgg_test) else NULL
-  if (!is.null(test)) test$expression <- NULL
+  if (!is.null(test)) test <- test[, setdiff(names(test), c("expression", "conf.level", "conf.low", "conf.high",
+    "conf.method", "conf.distribution")), drop = FALSE]
   out <- list(cells = cells, test = test)
-  if (!is.null(test) && es_ci) {
+  if (!is.null(test) && es_ci && "estimate" %in% names(test)) {
     es <- tolower(as.character(test$effectsize[1]))
-    tab <- table(env$bgg_test_data$outcome, env$bgg_test_data$condition)
-    v <- effectsize::cramers_v(tab, adjust = grepl("adj", es), ci = es.conf.level, alternative = "two.sided")
-    if (isTRUE(abs(v[[1]][1] - test$estimate[1]) < 1e-8 * max(1, abs(test$estimate[1])))) {
+    v <- tryCatch({
+      tab <- table(env$bgg_test_data$outcome, env$bgg_test_data$condition)
+      effectsize::cramers_v(tab, adjust = grepl("adj", es), ci = es.conf.level, alternative = "two.sided")
+    }, error = function(e) NULL)
+    dec <- env$figure_ci_decimals %||% .es_ci_env()$figure_ci_decimals
+    drawn <- paste(deparse(env$bgg_plot$labels$subtitle), collapse = "")
+    printed <- function(x) grepl(paste0("\"", dec(x), "\""), drawn, fixed = TRUE)
+    if (!is.null(v) && isTRUE(abs(v[[1]][1] - test$estimate[1]) < 1e-8 * max(1, abs(test$estimate[1]))) &&
+      grepl(paste0(format(100 * es.conf.level), "%"), drawn, fixed = TRUE) &&
+      printed(v$CI_low) && printed(v$CI_high)) {
       out$es_interval <- data.frame(effectsize = test$effectsize[1], estimate = v[[1]][1],
         conf.level = es.conf.level, conf.low = v$CI_low, conf.high = v$CI_high)
     }

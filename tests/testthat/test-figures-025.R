@@ -474,10 +474,18 @@ test_that("0.2.6: combine_figures letters, shared captions and hidden legends", 
   }
   # the same caption under every panel prints once, under the figure
   m <- ggplot2::ggplot() + ggplot2::labs(caption = "Same note")
-  cm <- combine_figures(m, m, ggplot2::ggplot() + ggplot2::labs(caption = "Own note"), ncol = 1)
+  cm <- combine_figures(m, m, m, ncol = 1)
   expect_identical(cm$patches$annotation$caption, "Same note")
+  expect_true(all(vapply(seq_along(cm), function(i) is.null(cm[[i]]$labels$caption), logical(1))))
+  # consult 2026-12-19 (Sonnet 4, Sol 2): shared by only some panels, it stays with them;
+  # under the figure it would read as covering the third panel too
+  cm <- combine_figures(m, m, ggplot2::ggplot() + ggplot2::labs(caption = "Own note"), ncol = 1)
+  expect_null(cm$patches$annotation$caption)
   caps <- vapply(seq_along(cm), function(i) cm[[i]]$labels$caption %||% "", "")
-  expect_identical(caps, c("", "", "Own note"))
+  expect_identical(caps, c("Same note", "Same note", "Own note"))
+  # a caption a panel hides is not lifted (Sol 3)
+  hid <- m + ggplot2::theme(plot.caption = ggplot2::element_blank())
+  expect_null(combine_figures(m, hid)$patches$annotation$caption)
 })
 
 test_that("0.2.6: save_figure thins crowded whole-number breaks of a short panel; lint flags crowding", {
@@ -598,7 +606,7 @@ test_that("0.2.6: combine_figures shows a legend repeated across panels once", {
   b <- ggfactorialrain(d, f, y, cause, style = "means")
   expect_length(BetterGG:::.legend_keys(a), 1L)
   expect_length(BetterGG:::.legend_keys(b), 1L)
-  expect_identical(BetterGG:::.legend_keys(a)[[1]]$text, BetterGG:::.legend_keys(b)[[1]]$text)
+  expect_identical(BetterGG:::.legend_keys(a)[[1]]$sig, BetterGG:::.legend_keys(b)[[1]]$sig)
   cm <- combine_figures(a, b, ncol = 1)
   expect_length(BetterGG:::.legend_keys(cm[[1]]), 1L) # the first keeps its legend
   expect_length(BetterGG:::.legend_keys(cm[[2]]), 0L) # the repeat is dropped
@@ -607,6 +615,13 @@ test_that("0.2.6: combine_figures shows a legend repeated across panels once", {
   d2$cause <- factor(d2$cause, labels = c("A", "B", "C"))
   cm2 <- combine_figures(a, ggfactorialrain(d2, f, y, cause, style = "means"), ncol = 1)
   expect_length(BetterGG:::.legend_keys(cm2[[2]]), 1L)
+  # consult 2026-12-19 (Sonnet 2, Sol 1): same colours but another encoding (linetype) is kept
+  e <- data.frame(x = 1:4, y = 1:4, g = rep(c("Control", "Treatment"), each = 2))
+  pal <- c(Control = "red", Treatment = "blue")
+  pa <- ggplot2::ggplot(e, ggplot2::aes(x, y, colour = g)) + ggplot2::geom_point() + ggplot2::scale_colour_manual(values = pal)
+  pb <- ggplot2::ggplot(e, ggplot2::aes(x, y, colour = g, linetype = g)) + ggplot2::geom_line() +
+    ggplot2::scale_colour_manual(values = pal) + ggplot2::scale_linetype_manual(values = c("solid", "dashed"))
+  expect_length(BetterGG:::.legend_keys(combine_figures(pa, pb)[[2]]), 1L)
   # guides = "keep" leaves every legend alone
   expect_length(BetterGG:::.legend_keys(combine_figures(a, b, ncol = 1, guides = "keep")[[2]]), 1L)
 })
@@ -626,4 +641,86 @@ test_that("0.2.6: combined figures thin crowded breaks by each panel's drawn hei
   for (i in 1:3) expect_lt(length(f[[i]]$scales$get_scales("y")$breaks), 10L)
   # an equal share of the page (8 / 3 in each) left this figure crowded; measured heights do not
   expect_false("overlap" %in% figure_lint(f, width = 7.2, height = 8)$check)
+})
+
+test_that("consult 2026-12-19: thinning leaves scales it cannot read safely, and says when it thins", {
+  d <- data.frame(g = rep(c("a", "b"), each = 30), y = rep(1:10, 6))
+  base <- ggplot2::ggplot(d, ggplot2::aes(g, y)) + ggplot2::geom_point()
+  thin <- function(p) suppressMessages(BetterGG:::.fit_titles(p, 7.2, 1.8))$scales$get_scales("y")$breaks
+  # control: plain breaks are thinned, with a message
+  plain <- base + ggplot2::scale_y_continuous(breaks = 1:10)
+  expect_message(BetterGG:::.fit_titles(plain, 7.2, 1.8), "thinned to 1, 4, 7, 10")
+  # labels of the caller's own (Sonnet 1, Sol 5): every break and label kept, the plot still draws
+  lab <- base + ggplot2::scale_y_continuous(breaks = 1:10, labels = paste("R", 1:10))
+  expect_equal(thin(lab), 1:10)
+  f <- tempfile(fileext = ".png")
+  on.exit(unlink(f), add = TRUE)
+  expect_no_error(suppressWarnings(save_figure(lab, f, width = 7.2, height = 1.8)))
+  # reversed, logged, zoomed, facetted, secondary axis, uneven breaks (Sol 6, 7, 8; Sonnet 7)
+  expect_equal(sort(thin(base + ggplot2::scale_y_reverse(breaks = 1:10))), 1:10)
+  dl <- data.frame(g = rep(c("a", "b"), each = 4), y = 10^(0:3))
+  expect_equal(thin(ggplot2::ggplot(dl, ggplot2::aes(g, y)) + ggplot2::geom_point() +
+    ggplot2::scale_y_log10(breaks = 10^(seq(0, 3, by = 0.25)))), 10^(seq(0, 3, by = 0.25)))
+  expect_equal(thin(plain + ggplot2::coord_cartesian(ylim = c(1, 10))), 1:10)
+  expect_equal(thin(plain + ggplot2::facet_wrap(~g)), 1:10)
+  expect_equal(thin(base + ggplot2::scale_y_continuous(breaks = 1:10, sec.axis = ggplot2::dup_axis())), 1:10)
+  uneven <- c(1, 1.5, 2, 3, 4, 5, 6, 7, 8, 9, 10)
+  expect_equal(thin(base + ggplot2::scale_y_continuous(breaks = uneven)), uneven)
+})
+
+test_that("consult 2026-12-19 (Sol 10, 18): lint ignores annotations; intervals with extra spaces stay whole", {
+  p <- ggplot2::ggplot(mtcars, ggplot2::aes(wt, mpg)) + ggplot2::geom_point() +
+    ggplot2::annotate("text", x = 3, y = c(20, 20.2, 20.4), label = c("A", "B", "C"))
+  l <- figure_lint(p, width = 7.2, height = 4)
+  # (A, B and C do touch: that box overlap is reported; they are not called axis labels)
+  expect_false(any(grepl("axis labels", l$detail[l$check == "overlap"], fixed = TRUE)))
+  s <- ggplot2::ggplot() + ggplot2::labs(subtitle = "Indirect effect = 0.25, 95% CI [0.123,   0.456] and more words here")
+  l <- strsplit(BetterGG:::.fit_titles(s, 1.5, 3)$labels$subtitle, "\n", fixed = TRUE)[[1]]
+  expect_false(any(grepl("\\[[^]]*$", l)))
+})
+
+test_that("consult 2026-12-19 (Sol 11, 12): ggproportion's stats hold one V interval, the printed one", {
+  p <- ggproportion(mtcars, am, group = cyl, stats = TRUE, es.conf.level = 0.90)
+  s <- bettergg_stats(p)
+  expect_false(any(c("conf.low", "conf.high") %in% names(s$test))) # no second, unprinted interval
+  expect_false(is.null(s$es_interval))
+  q <- ggproportion(mtcars, am, group = cyl, stats = TRUE, es.ci = FALSE)
+  expect_null(bettergg_stats(q)$es_interval) # not printed, not returned
+  expect_false(any(c("conf.low", "conf.high") %in% names(bettergg_stats(q)$test)))
+})
+
+test_that("0.2.6 (parent report 2026-12-19): a thinned axis always labels both ends (0, 50, 100, not 0, 40, 80)", {
+  thin_at <- function(br, ph) {
+    p <- ggplot2::ggplot(data.frame(g = c("a", "b"), y = range(br)), ggplot2::aes(g, y)) + ggplot2::geom_point() +
+      ggplot2::scale_y_continuous(breaks = br)
+    grDevices::pdf(NULL, width = 7.2, height = 4)
+    on.exit(grDevices::dev.off())
+    th <- ggplot2::complete_theme(p$theme)
+    q <- suppressMessages(BetterGG:::.thin_y_breaks(p, ggplot2::ggplotGrob(p), th, 4, panel_h = ph))
+    q$scales$get_scales("y")$breaks
+  }
+  b <- thin_at(seq(0, 100, 20), 0.5)
+  expect_equal(range(b), c(0, 100))
+  expect_gt(length(b), 2L)
+  expect_equal(b, c(0, 50, 100))
+  expect_equal(range(thin_at(seq(0, 1, 0.2), 0.5)), c(0, 1)) # proportions: 0% and 100% labelled
+  # labels made by a function (ggproportion's percentages) are thinned too, ends kept
+  pp <- ggplot2::ggplot(data.frame(g = c("a", "b"), y = c(0, 1)), ggplot2::aes(g, y)) + ggplot2::geom_point() +
+    ggplot2::scale_y_continuous(breaks = seq(0, 1, 0.2), labels = function(p) paste0(round(100 * p), "%"))
+  grDevices::pdf(NULL, width = 7.2, height = 4)
+  qq <- suppressMessages(BetterGG:::.thin_y_breaks(pp, ggplot2::ggplotGrob(pp),
+    ggplot2::complete_theme(pp$theme), 4, panel_h = 0.5))
+  grDevices::dev.off()
+  expect_equal(range(qq$scales$get_scales("y")$breaks), c(0, 1))
+  expect_lt(length(qq$scales$get_scales("y")$breaks), 6L)
+  expect_equal(thin_at(1:10, 0.9), c(1, 4, 7, 10))
+  expect_equal(thin_at(seq(0, 100, 20), 3), seq(0, 100, 20)) # room enough: unchanged
+})
+
+test_that("0.2.6: thinning measures the axis numbers at the size they are drawn", {
+  p <- ggplot2::ggplot(data.frame(g = c("a", "b"), y = c(0, 1)), ggplot2::aes(g, y)) + ggplot2::geom_point() +
+    ggplot2::theme(axis.text.y = ggplot2::element_text(size = 14))
+  grDevices::pdf(NULL, width = 4, height = 3)
+  on.exit(grDevices::dev.off())
+  expect_equal(BetterGG:::.axis_text_size(ggplot2::ggplotGrob(p)), 14)
 })

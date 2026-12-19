@@ -70,8 +70,9 @@ statistics with weights.}
 }
 \value{
 A \code{ggplot} object; \code{\link[=bettergg_stats]{bettergg_stats()}} returns the drawn statistics
-(\code{cells}: proportions with Wilson intervals; with \code{stats = TRUE}, \code{test} and
-\code{es_interval}, the interval of Cramer's V printed in the subtitle).
+(\code{cells}: proportions with Wilson intervals; with \code{stats = TRUE}, \code{test},
+the chi-squared test without an interval, and \code{es_interval}, the interval
+of Cramer's V, only when the subtitle prints it).
 }
 \description{
 For a 0/1 (or FALSE/TRUE, or two-category) variable: the proportion of 1s

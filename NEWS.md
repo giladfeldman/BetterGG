@@ -8,12 +8,13 @@ changed.
   is no longer hidden behind an open symbol. One marker shape for every group; colour alone tells
   the groups apart.
 - **`bettergg_stats(ggproportion(...))`** now works: it returns the cell proportions with their
-  Wilson intervals, the chi-squared test and Cramer's V with its interval, as drawn.
+  Wilson intervals, the chi-squared test and Cramer's V with the interval the subtitle prints
+  (and no other).
 - **`combine_figures()`**: every panel letter is black and bold, set in the margin so it never
-  touches a panel title; a caption repeated on several panels (the same note) is printed once under
-  the whole figure; a panel whose legend was off (as `ggbetweenstats()` draws it) stays without one; a legend that
-  repeats an earlier panel's (same title, labels and colours, e.g. `ggproportion()` beside
-  `ggfactorialrain()`) is shown once. A scatter with marginal histograms keeps them inside a
+  touches a panel title; a caption under every panel (the same note) is printed once under the
+  whole figure (one shared by only some panels stays with them); a panel whose legend was off (as `ggbetweenstats()` draws it) stays without one; a legend that
+  repeats an earlier panel's (same title, labels, colours and every other key, e.g.
+  `ggproportion()` beside `ggfactorialrain()`) is shown once. A scatter with marginal histograms keeps them inside a
   combined figure.
 - **`ggmediation()`**: the a, b and d path estimates sit beside their arrow, on the side away from
   the boxes, instead of across it. With `estimates =`, a box name passed as a variable
@@ -21,7 +22,9 @@ changed.
   name with an explicit line break (`"\n"`) is kept as written.
 - **Crowded axis numbers**: in a short panel (also each panel of `combine_figures()`, measured as
   drawn) a numeric y axis with many breaks (a 1-10 scale) now
-  shows every third value, keeping both ends (1, 4, 7, 10), and `figure_lint()` reports any axis
+  shows every third value or round numbers, always with both ends (1, 4, 7, 10; 0, 50, 100), with a message (only evenly spaced
+  breaks of a plain y axis, never a scale with labels of its own; `save_figure(fit = FALSE)` keeps
+  them all), and `figure_lint()` reports any axis
   whose labels still overlap. Breaks that are readable (0-100 by 20) are left alone. Axis labels never print on top of each other (`check.overlap`).
 - A long statistics title is never wrapped inside a confidence interval (`[a, b]` stays on one line).
 

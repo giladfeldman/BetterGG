@@ -66,7 +66,11 @@ combine_figures <- function(..., ncol = NULL, nrow = NULL, labels = "A", guides 
   caps <- vapply(plots, function(p) {
     if (!inherits(p, "ggplot") || inherits(p, "patchwork") || is.null(p$labels$caption)) return(NA_character_)
     el <- tryCatch(ggplot2::calc_element("plot.caption", ggplot2::complete_theme(p$theme)), error = function(e) NULL)
-    if (inherits(el, "element_blank")) return(NA_character_)
+    # a caption drawn invisibly (blank, transparent, size 0) is not lifted
+    if (is.null(el) || inherits(el, "element_blank") || isTRUE(el$size <= 0) ||
+      isTRUE(tryCatch(grDevices::col2rgb(el$colour %||% "black", alpha = TRUE)[4] == 0, error = function(e) FALSE))) {
+      return(NA_character_)
+    }
     paste(deparse(p$labels$caption, control = c("keepNA", "keepInteger", "niceNames", "showAttributes")), collapse = "")
   }, character(1))
   shared <- if (length(plots) > 1L && !anyNA(caps) && length(unique(caps)) == 1L) caps[1] else character()
@@ -144,8 +148,15 @@ combine_figures <- function(..., ncol = NULL, nrow = NULL, labels = "A", guides 
     # another colours its lines); every other aesthetic must be the same
     other <- setdiff(aes, c("colour", "fill"))
     hue <- intersect(c("colour", "fill"), aes)
+    # pooled only when a row draws one colour: a row whose colour and fill
+    # differ keeps them apart (red lines on blue is not blue lines on red)
+    hue_of <- function(r) {
+      v <- vapply(hue, function(a) as.character(key[[a]][r]), character(1))
+      u <- unique(v[!is.na(v)])
+      if (length(u) <= 1L) u else stats::setNames(v, hue)
+    }
     rows <- lapply(seq_len(nrow(key)), function(r) list(label = as.character(key$.label[r]),
-      hue = sort(unique(as.character(unlist(key[r, hue])))),
+      hue = hue_of(r),
       other = lapply(other, function(a) as.character(key[[a]][r]))))
     out[[length(out) + 1L]] <- list(aes = aes, sig = list(title = as.character(g$title), other = sort(other),
       rows = rows))

@@ -101,11 +101,15 @@ ggproportion <- function(data, x, group = NULL, colour = NULL, success = NULL, s
       effectsize::cramers_v(tab, adjust = grepl("adj", es), ci = es.conf.level, alternative = "two.sided")
     }, error = function(e) NULL)
     dec <- env$figure_ci_decimals %||% .es_ci_env()$figure_ci_decimals
-    drawn <- paste(deparse(env$bgg_plot$labels$subtitle), collapse = "")
-    printed <- function(x) grepl(paste0("\"", dec(x), "\""), drawn, fixed = TRUE)
-    if (!is.null(v) && isTRUE(abs(v[[1]][1] - test$estimate[1]) < 1e-8 * max(1, abs(test$estimate[1]))) &&
-      grepl(paste0(format(100 * es.conf.level), "%"), drawn, fixed = TRUE) &&
-      printed(v$CI_low) && printed(v$CI_high)) {
+    # the interval term of the subtitle drawn: CI[level] ~ "[" lower, then upper "]"
+    sub <- env$bgg_plot$labels$subtitle
+    lab <- if (is.expression(sub)) sub[[1]] else sub
+    ci <- .ci_position(lab)
+    seg <- function(j) paste(deparse(lab[[j]]), collapse = "")
+    printed <- function(x, j) grepl(paste0("\"", dec(x), "\""), seg(j), fixed = TRUE)
+    if (!is.null(v) && !is.na(ci) && isTRUE(abs(v[[1]][1] - test$estimate[1]) < 1e-8 * max(1, abs(test$estimate[1]))) &&
+      grepl(paste0("\"", format(100 * es.conf.level), "%\""), seg(ci), fixed = TRUE) &&
+      printed(v$CI_low, ci) && printed(v$CI_high, ci + 1L)) {
       out$es_interval <- data.frame(effectsize = test$effectsize[1], estimate = v[[1]][1],
         conf.level = es.conf.level, conf.low = v$CI_low, conf.high = v$CI_high)
     }

@@ -35,7 +35,9 @@ figure's left edge; a statistics subtitle or caption too wide is set
 smaller (down to 75\% of its size). Evenly spaced numeric y breaks whose
 labels would crowd in a short panel are thinned to every k-th break, both
 ends kept, with a message (never a scale with labels of its own, a log,
-reversed or zoomed scale, a facetted plot). Nothing else changes; \code{fit = FALSE} keeps the figure exactly as built.}
+reversed or zoomed scale, a second axis with its own labels, a facetted
+plot). Nothing else changes; \code{fit = FALSE} keeps the figure exactly as
+built.}
 
 \item{lint}{After fitting, check the figure at its saved size with
 \code{\link[=figure_lint]{figure_lint()}} (clipped or overlapping text, text below 6 pt, points

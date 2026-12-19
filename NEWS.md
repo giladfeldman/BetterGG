@@ -23,9 +23,11 @@ changed.
 - **Crowded axis numbers**: in a short panel (also each panel of `combine_figures()`, measured as
   drawn) a numeric y axis with many breaks (a 1-10 scale) now
   shows every third value or round numbers, always with both ends (1, 4, 7, 10; 0, 50, 100), with a message (only evenly spaced
-  breaks of a plain y axis, never a scale with labels of its own; `save_figure(fit = FALSE)` keeps
+  breaks of a plain y axis, never a scale with labels of its own, and each kept value keeps its
+  label; the raincloud layout's empty second axis does not stop it; `save_figure(fit = FALSE)` keeps
   them all), and `figure_lint()` reports any axis
-  whose labels still overlap. Breaks that are readable (0-100 by 20) are left alone. Axis labels never print on top of each other (`check.overlap`).
+  whose labels still overlap (numbers like 1,000 included; numbers drawn inside the panel are not
+  axis labels). Breaks that are readable (0-100 by 20) are left alone. Axis labels never print on top of each other (`check.overlap`).
 - A long statistics title is never wrapped inside a confidence interval (`[a, b]` stays on one line).
 
 # BetterGG 0.2.5

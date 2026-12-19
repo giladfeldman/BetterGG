@@ -724,3 +724,91 @@ test_that("0.2.6: thinning measures the axis numbers at the size they are drawn"
   on.exit(grDevices::dev.off())
   expect_equal(BetterGG:::.axis_text_size(ggplot2::ggplotGrob(p)), 14)
 })
+
+test_that("consult round 2 (Sol 2, 3, 4): thinning keeps each label, drawn breaks only, rain's blank second axis", {
+  d <- data.frame(g = rep(c("a", "b"), each = 30), y = rep(1:10, 6))
+  base <- ggplot2::ggplot(d, ggplot2::aes(g, y)) + ggplot2::geom_point()
+  thin <- function(p) suppressMessages(BetterGG:::.fit_titles(p, 7.2, 1.8))$scales$get_scales("y")$breaks
+  # a label function that numbers by position would relabel the kept breaks: left alone
+  expect_equal(thin(base + ggplot2::scale_y_continuous(breaks = 1:10,
+    labels = function(b) paste0("L", seq_along(b)))), 1:10)
+  # an element-wise label function is thinned (control)
+  expect_equal(thin(base + ggplot2::scale_y_continuous(breaks = 1:10, labels = function(b) paste0(b, "x"))),
+    c(1, 4, 7, 10))
+  # breaks beyond the limits are not drawn: the ends kept are the drawn ends
+  expect_equal(thin(base + ggplot2::scale_y_continuous(breaks = 0:12, limits = c(1, 10))), c(1, 4, 7, 10))
+  # the raincloud layout's empty second axis (it carries the pairwise note) does not block thinning
+  expect_equal(thin(base + ggplot2::scale_y_continuous(breaks = 1:10,
+    sec.axis = ggplot2::dup_axis(breaks = NULL, labels = NULL))), c(1, 4, 7, 10))
+})
+
+test_that("consult round 2 (Sonnet 1, 2): a fitted figure never leaves crowded axis numbers, wrapped titles or not", {
+  d <- data.frame(g = rep(c("a", "b"), each = 30), y = rep(1:10, 6))
+  p <- ggplot2::ggplot(d, ggplot2::aes(g, y)) + ggplot2::geom_point() + ggplot2::scale_y_continuous(breaks = 1:10) +
+    ggplot2::labs(title = "A title long enough to wrap onto more lines in a narrow figure",
+      subtitle = "A subtitle that is long enough to wrap onto several lines when the figure is narrow, taking height")
+  crowded <- function(f, w, h) any(grepl("axis labels", figure_lint(f, width = w, height = h)$detail, fixed = TRUE))
+  bad <- character()
+  for (h in seq(2, 4.4, by = 0.2)) {
+    f <- suppressMessages(BetterGG:::.fit_titles(p, 3, h))
+    if (crowded(f, 3, h)) bad <- c(bad, format(h))
+  }
+  expect_identical(bad, character())
+})
+
+test_that("consult round 2 (Sol 1): colour and fill swapped is another legend, not a repeat", {
+  e <- data.frame(x = 1:4, y = 1:4, g = rep(c("Control", "Treatment"), each = 2))
+  mk <- function(col, fil) ggplot2::ggplot(e, ggplot2::aes(x, y, colour = g, fill = g)) +
+    ggplot2::geom_point(shape = 21, size = 4, stroke = 2) +
+    ggplot2::scale_colour_manual(values = col) + ggplot2::scale_fill_manual(values = fil)
+  a <- mk(c("red", "blue"), c("blue", "red"))
+  b <- mk(c("blue", "red"), c("red", "blue"))
+  expect_false(identical(BetterGG:::.legend_keys(a)[[1]]$sig, BetterGG:::.legend_keys(b)[[1]]$sig))
+  expect_length(BetterGG:::.legend_keys(suppressMessages(combine_figures(a, b))[[2]]), 1L)
+  # control: the same panel twice is a repeat
+  expect_length(BetterGG:::.legend_keys(suppressMessages(combine_figures(a, a))[[2]]), 0L)
+})
+
+test_that("consult round 2 (Sol 6, 7, 8; Sonnet 4): panel order, panel numbers, invisible captions, 1,000", {
+  d <- data.frame(g = c("a", "b"), y = c(1, 10))
+  p1 <- ggplot2::ggplot(d, ggplot2::aes(g, y)) + ggplot2::geom_point()
+  # a layout filled by column: panels are not matched to plots by reading order
+  pc <- p1 + p1 + p1 + patchwork::plot_layout(ncol = 2, byrow = FALSE)
+  expect_true(all(is.na(BetterGG:::.patch_panel_heights(pc, 7.2, 6))))
+  expect_true(all(is.finite(BetterGG:::.patch_panel_heights(p1 + p1 + p1 + patchwork::plot_layout(ncol = 2), 7.2, 6))))
+  # numbers drawn inside the panel are not axis labels
+  q <- ggplot2::ggplot(mtcars, ggplot2::aes(wt, mpg)) + ggplot2::geom_point() +
+    ggplot2::annotate("text", x = 3, y = c(20, 20.2, 20.4), label = c("10", "20", "30"))
+  l <- figure_lint(q, width = 7.2, height = 4)
+  expect_false(any(grepl("axis labels", l$detail, fixed = TRUE)))
+  # crowded axis numbers with thousands separators are reported
+  big <- ggplot2::ggplot(data.frame(g = c("a", "b"), y = c(1000, 10000)), ggplot2::aes(g, y)) + ggplot2::geom_point() +
+    ggplot2::scale_y_continuous(breaks = seq(1000, 10000, 1000), labels = function(b) format(b, big.mark = ",", trim = TRUE))
+  expect_true(any(grepl("axis labels", figure_lint(big, width = 7.2, height = 1.6)$detail, fixed = TRUE)))
+  # a caption drawn transparent is not lifted under the combined figure
+  cp <- ggplot2::ggplot() + ggplot2::labs(caption = "Adjusted estimates")
+  ct <- cp + ggplot2::theme(plot.caption = ggplot2::element_text(colour = "transparent"))
+  expect_null(combine_figures(cp, ct)$patches$annotation$caption)
+  expect_false(is.null(combine_figures(cp, cp)$patches$annotation$caption)) # control
+})
+
+test_that("consult round 2 (Sol 5, Sonnet 5): the V interval is returned only when the interval term prints it", {
+  p <- ggproportion(mtcars, am, group = cyl, stats = TRUE, es.conf.level = 0.90)
+  e <- p$plot_env
+  expect_true(exists("bgg_summary", envir = e, inherits = FALSE))
+  copy <- function() list2env(as.list(e, all.names = TRUE), parent = parent.env(e))
+  expect_false(is.null(BetterGG:::.proportion_stats(copy(), TRUE, 0.90)$es_interval)) # control
+  # the interval term prints other numbers; the true bounds appear elsewhere in the line
+  e2 <- copy()
+  sub <- e2$bgg_plot$labels$subtitle
+  lab <- if (is.expression(sub)) sub[[1]] else sub
+  ci <- BetterGG:::.ci_position(lab)
+  expect_false(is.na(ci))
+  parts <- as.list(lab)
+  moved <- parts[c(ci, ci + 1L)]
+  parts[[ci]] <- quote(CI["90%"] ~ "[" * "9.99")
+  parts[[ci + 1L]] <- quote("9.99" * "]")
+  lab2 <- as.call(c(parts, moved))
+  e2$bgg_plot$labels$subtitle <- if (is.expression(sub)) as.expression(lab2) else lab2
+  expect_null(BetterGG:::.proportion_stats(e2, TRUE, 0.90)$es_interval)
+})

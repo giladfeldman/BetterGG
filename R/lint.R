@@ -70,10 +70,12 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
   # column) closer than a line apart crowd even when their boxes do not touch
   if (nrow(boxes)) {
     for (g in unique(boxes$grob)) {
-      b <- boxes[boxes$grob == g & boxes$rot == 0, , drop = FALSE]
+      # axis numbers only (1, -.5, 20%, $40, 1,000), drawn outside the panels:
+      # annotations and data labels are left out
+      b <- boxes[boxes$grob == g & boxes$rot == 0 & !boxes$in_panel, , drop = FALSE]
       if (nrow(b) < 3L || diff(range((b$left + b$right) / 2)) > max(b$right - b$left)) next
-      # axis numbers only (1, -.5, 20%, $40): annotations and data labels are left out
-      if (!all(grepl("^[-+\u2212]?[$]?[0-9]*[.]?[0-9]+(e[-+]?[0-9]+)?[%]?$", trimws(b$text), perl = TRUE))) next
+      if (!all(grepl("^[-+\u2212]?[$]?(?=[.]?[0-9])(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]*)(?:[.][0-9]+)?(?:e[-+]?[0-9]+)?%?$",
+        trimws(b$text), perl = TRUE))) next
       cy <- sort((b$bottom + b$top) / 2)
       gap <- min(diff(cy))
       line <- 1.2 * stats::median(b$size, na.rm = TRUE) / 72
@@ -250,6 +252,10 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
 .patch_panel_heights <- function(plot, width, height) {
   n <- length(plot)
   none <- rep(NA_real_, n)
+  # panels are matched to plots in reading order (by row): a layout filled by
+  # column or drawn from a design keeps each panel's own share instead
+  lay0 <- plot$patches$layout
+  if (!is.null(lay0$design) || isFALSE(lay0$byrow)) return(none)
   old <- grDevices::dev.cur()
   grDevices::pdf(NULL, width = width, height = height)
   on.exit({
@@ -337,7 +343,6 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
     min(if (h > 0) lo / h else Inf, if (h < 1) hi / (1 - h) else Inf) - 0.03
   }
   plot <- .fit_sec_title(plot, gt, theme, measure, width, height)
-  if (isTRUE(thin)) plot <- .thin_y_breaks(plot, gt, theme, height)
   for (slot in c("title", "subtitle", "caption")) {
     label <- plot$labels[[slot]]
     if (is.null(label) || (is.character(label) && !nzchar(label))) next
@@ -372,6 +377,13 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
       names(args) <- paste0("plot.", slot)
       plot <- plot + do.call(ggplot2::theme, args)
     }
+  }
+  # crowded y breaks are thinned last, from the panel height left once the
+  # titles have wrapped (a wrapped title takes height from the panel)
+  if (isTRUE(thin)) {
+    theme <- tryCatch(ggplot2::complete_theme(plot$theme), error = function(e) ggplot2::theme_get() + plot$theme)
+    gt <- tryCatch(ggplot2::ggplotGrob(plot), error = function(e) NULL)
+    plot <- .thin_y_breaks(plot, gt, theme, height)
   }
   plot
 }
@@ -436,12 +448,13 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
 # panel their labels crowd. When the labels would sit closer than 1.2 line
 # heights (figure_lint() calls 1.2 crowded; thinning starts at 1.35, as its panel height is estimated), keep every k-th break or
 # round numbers between the ends, always with both ends (1, 4, 7, 10; 0, 50,
-# 100), and say so. Only evenly spaced explicit numeric breaks
-# of a plain left y axis are thinned (labels by default or by a function): never
-# a scale with a vector of labels of its own, a
-# transformed (log, reversed) or zoomed scale, a secondary axis or a facetted
-# plot. If no step keeps both ends, the breaks stay and figure_lint() reports
-# the crowding. The axis range is unchanged.
+# 100), and say so. Only evenly spaced explicit numeric breaks (those drawn,
+# inside the axis range) of a plain left y axis are thinned, labelled by default
+# or by a function that gives each kept break the label it had: never a scale
+# with a vector of labels of its own, a transformed (log, reversed) or zoomed
+# scale, a secondary axis that draws breaks or labels, or a facetted plot. If
+# no step keeps both ends, the breaks stay and figure_lint() reports the
+# crowding. The axis range is unchanged.
 .thin_y_breaks <- function(plot, gt, theme, height, panel_h = NA_real_) {
   if (is.null(gt) || !inherits(plot$coordinates, "CoordCartesian") || inherits(plot$coordinates, "CoordFlip") ||
     !is.null(plot$coordinates$limits$y) || !inherits(plot$facet, "FacetNull")) return(plot)
@@ -451,10 +464,21 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
   br <- sc$breaks
   if (!is.numeric(br) || length(br) < 4L || anyNA(br)) return(plot)
   trans <- tryCatch(sc$get_transformation()$name, error = function(e) sc$trans$name)
+  # a secondary axis that draws nothing (dup_axis(breaks = NULL, labels = NULL),
+  # as the raincloud layout adds for its pairwise note) does not block thinning
+  sec <- sc$secondary.axis
+  blank_sec <- inherits(sec, "AxisSecondary") && is.null(sec$breaks) && is.null(sec$labels)
   if (!identical(trans, "identity") || !(inherits(sc$labels, "waiver") || is.function(sc$labels)) ||
-    !(is.null(sc$secondary.axis) || inherits(sc$secondary.axis, "waiver")) ||
+    !(is.null(sec) || inherits(sec, "waiver") || blank_sec) ||
     !identical(sc$position %||% "left", "left")) return(plot)
-  br <- sort(br)
+  # the breaks drawn: those inside the expanded range (ggplot2 drops the rest),
+  # and that range as the span the panel height covers
+  pp <- tryCatch(suppressWarnings(suppressMessages(ggplot2::ggplot_build(plot)))$layout$panel_params[[1]]$y,
+    error = function(e) NULL)
+  rng <- pp$continuous_range %||% pp$range$range
+  if (!is.numeric(rng) || length(rng) != 2L || any(!is.finite(rng))) return(plot)
+  br <- sort(br[br >= min(rng) - 1e-9 * diff(range(rng)) & br <= max(rng) + 1e-9 * diff(range(rng))])
+  if (length(br) < 4L) return(plot)
   d <- diff(br)
   if (any(abs(d - d[1]) > 1e-8 * max(1, abs(d[1])))) return(plot) # uneven: left for figure_lint()
   cells <- gt$layout[grepl("^panel", gt$layout$name), , drop = FALSE]
@@ -465,8 +489,7 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
   }, error = function(e) NA_real_)
   el <- ggplot2::calc_element("axis.text.y.left", theme)
   if (!is.finite(panel_h) || is.null(el) || inherits(el, "element_blank")) return(plot)
-  lim <- tryCatch(ggplot2::layer_scales(plot)$y$dimension(), error = function(e) range(br))
-  span <- diff(range(c(lim, br)))
+  span <- diff(range(rng))
   if (!is.finite(span) || span <= 0) return(plot)
   # the size the axis numbers are drawn at (the panel's theme can differ from
   # it, e.g. a partial theme completed with ggplot2's default)
@@ -486,6 +509,22 @@ figure_lint <- function(plot, width = "double", height = NULL, min_size = 6) {
     if (isTRUE(all.equal(range(pr), range(br))) && all(abs(diff(pr) - diff(pr)[1]) < 1e-8 * max(1, abs(diff(pr)[1])))) {
       cands[[length(cands) + 1L]] <- pr
     }
+  }
+  # a label function must give each kept break the label it had: one that
+  # labels by position or by the whole vector (seq_along) would relabel them
+  if (is.function(sc$labels)) {
+    lab <- function(b) tryCatch(as.character(sc$labels(b)), error = function(e) NULL)
+    orig <- lab(br)
+    same <- function(b) {
+      both <- lab(c(br, b))
+      own <- lab(b)
+      if (is.null(orig) || is.null(both) || is.null(own) || length(own) != length(b) ||
+        length(both) != n + length(b)) return(FALSE)
+      kept <- match(b, br)
+      identical(both[seq_len(n)], orig) && identical(both[-seq_len(n)], own) &&
+        identical(own[!is.na(kept)], orig[kept[!is.na(kept)]])
+    }
+    cands <- Filter(same, cands)
   }
   cands <- Filter(function(b) length(b) < n && fits(b), cands)
   if (!length(cands)) return(plot)

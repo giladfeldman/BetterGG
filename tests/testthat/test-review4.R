@@ -230,3 +230,62 @@ test_that("R4-13: Johnson-Neyman keeps the boundary when the interaction is almo
     expect_identical(jn$regions$significant, c(FALSE, TRUE), info = format(step))
   }
 })
+
+test_that("R4-14: the factorial recipe refuses a supplied model without an intercept", {
+  set.seed(4)
+  d <- data.frame(g = factor(rep(c("a", "b", "c"), 20)), h = factor(rep(c("u", "v"), each = 30)))
+  d$y <- stats::rnorm(60) + 5 + (d$g == "b")
+  sums <- list(g = "contr.sum", h = "contr.sum")
+  run <- function(m) {
+    env <- new.env(parent = globalenv())
+    env$d <- d
+    env$m <- m
+    env$mm <- as.data.frame(stats::confint(emmeans::emmeans(m, ~ g * h)))
+    eval(parse(text = recipe_factorialrain("d", "g", "y", colour = "h", means = "mm", model = "m",
+      stats = TRUE, name = "r"), keep.source = FALSE), envir = env)
+    env$r_tests
+  }
+  expect_error(run(stats::lm(y ~ 0 + g * h, d, contrasts = sums)), "with an intercept", fixed = TRUE)
+  ok <- run(stats::lm(y ~ g * h, d, contrasts = sums))
+  oracle <- stats::anova(stats::lm(y ~ g * h, d)) # balanced: the same tests as type III
+  expect_equal(ok$F.ratio, oracle$`F value`[1:3])
+  expect_equal(ok$df1, c(2, 1, 2))
+})
+
+test_that("R4-15: the coefficient recipe reads the test and p-value of the model's summary, or refuses", {
+  columns <- function(...) list(coefficients = matrix(c(0.75, -0.48, 0.20, 0.12, ...), 2,
+    dimnames = list(c("(Intercept)", "x"), NULL)))
+  run <- function(m, summary_columns = NULL) {
+    env <- new.env(parent = globalenv())
+    env$m <- m
+    if (!is.null(summary_columns)) { # a stand-in for a model class of another package
+      env$summary.other_model <- function(object, ...) summary_columns
+      env$confint.other_model <- function(object, parm, level = 0.95, ...) matrix(c(0.35, -0.71, 1.16, -0.24), 2,
+        dimnames = list(c("(Intercept)", "x"), NULL))
+      env$df.residual.other_model <- function(object, ...) 116
+    }
+    eval(parse(text = recipe_coefstats("m", name = "r", ci = "profile"), keep.source = FALSE), envir = env)
+    env$r_table
+  }
+  other <- structure(list(), class = "other_model")
+  # a mixed model with a degrees-of-freedom column before t
+  mixed <- columns(19.1, 106.5, 3.73, -3.97, 0.0003, 0.0001)
+  colnames(mixed$coefficients) <- c("Estimate", "Std. Error", "df", "t value", "Pr(>|t|)")
+  expect_error(run(other, mixed), "t or z, and p", fixed = TRUE)
+  # a survival model: exp(coef) before the standard error
+  survival <- columns(0.1, 0.2, 3.73, -3.97, 0.0003, 0.0001)
+  colnames(survival$coefficients) <- c("coef", "exp(coef)", "se(coef)", "z", "Pr(>|z|)")
+  expect_error(run(other, survival), "t or z, and p", fixed = TRUE)
+  # z tests of a class that is not a glm are z tests
+  logistic <- columns(3.73, -3.97, 0.0002, 0.0001)
+  colnames(logistic$coefficients) <- c("Estimate", "Std. Error", "z value", "Pr(>|z|)")
+  z <- run(other, logistic)
+  expect_identical(z$df.error, c(NA_real_, NA_real_))
+  expect_equal(z$statistic, c(3.73, -3.97))
+  expect_equal(z$p.value, c(0.0002, 0.0001))
+  # base models: z without, t with residual degrees of freedom
+  expect_equal(run(stats::lm(mpg ~ wt, mtcars))$df.error, c(30, 30))
+  expect_true(all(is.na(run(stats::glm(am ~ wt, binomial, mtcars))$df.error)))
+  expect_equal(run(stats::glm(carb ~ wt, quasipoisson, mtcars))$df.error, c(30, 30))
+  expect_equal(run(stats::glm(mpg ~ wt, gaussian, mtcars))$df.error, c(30, 30))
+})

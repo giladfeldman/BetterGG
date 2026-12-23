@@ -17,6 +17,13 @@ Statistics and labels that change:
 - **`ggfreqbars()` / `ggproportion()`**: a share above 0 that rounds to 0% is labelled "<1%"
   (0.5% was labelled "0%").
 
+- **`recipe_factorialrain(means =, model =, stats = TRUE)`**: a supplied model without an intercept
+  (`y ~ 0 + a * b`) is refused. Its test of the first factor also tested the overall mean.
+- **`recipe_coefstats()`**: a model whose summary has another layout than `lm` and `glm` is refused;
+  give its table with `table =`. For a mixed model with a degrees-of-freedom column the figure
+  showed the degrees of freedom as t and t as the p-value. Tests are labelled z or t(df) as in the
+  model's own summary (a quasi-Poisson or quasi-binomial t was labelled z).
+
 Text passed into recipes:
 
 - Labels and titles with braces ("Study {pilot}") are kept as text in every recipe. Before, such a

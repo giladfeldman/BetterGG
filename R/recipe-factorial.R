@@ -140,6 +140,8 @@ recipe_factorialrain <- function(data, x, y, colour = NULL, facet = NULL, covari
     "  all(abs(colSums(as.matrix(k))) < 1e-8)",
     "}, logical(1))",
     "if (!all({name}_sum_to_zero)) stop(\"Fit the model with sum-to-zero contrasts (contr.sum) for type III tests.\")",
+    if (!is.null(means)) paste0("if (attr(stats::terms({model}), \"intercept\") != 1L) stop(\"Fit the model with an intercept: ",
+      "without one the first factor's test also tests the overall mean.\")"),
     "{name}_dropped <- stats::drop1({model}, scope = ~., test = \"F\")",
     "{name}_tests <- data.frame(",
     "  `model term` = rownames({name}_dropped)[-1], df1 = {name}_dropped$Df[-1],",

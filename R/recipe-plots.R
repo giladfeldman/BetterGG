@@ -646,6 +646,9 @@ recipe_coefstats <- function(model, name = "plot", table = NULL, ci = c("t", "wa
     prep <- .fill(paste(
       "# 1. Coefficient table: estimate, {ci_word} confidence interval, test statistic, p-value.",
       "{name}_summary <- summary({model})$coefficients",
+      "if (!is.matrix({name}_summary) || ncol({name}_summary) != 4L || !(colnames({name}_summary)[3] %in% c(\"t value\", \"z value\"))) {",
+      "  stop(\"The coefficient figure needs a model whose summary lists estimate, standard error, t or z, and p (lm, glm).\")",
+      "}",
       "{name}_intervals <- {ci_code}",
       "{name}_table <- data.frame(",
       "  term = rownames({name}_summary),",
@@ -654,7 +657,7 @@ recipe_coefstats <- function(model, name = "plot", table = NULL, ci = c("t", "wa
       "  conf.high = {name}_intervals[rownames({name}_summary), 2],",
       "  statistic = {name}_summary[, 3],",
       "  p.value = {name}_summary[, 4],",
-      "  df.error = if (inherits({model}, \"glm\") && !(family({model})$family %in% c(\"gaussian\", \"Gamma\", \"inverse.gaussian\", \"quasi\"))) NA_real_ else stats::df.residual({model}),",
+      "  df.error = if (colnames({name}_summary)[3] == \"z value\") NA_real_ else stats::df.residual({model}),",
       "  row.names = NULL",
       ")",
       sep = "\n"), name = name, model = model, ci_code = .fill(ci_code, model = model, conf = .num(conf.level)),

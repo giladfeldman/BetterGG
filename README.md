@@ -181,8 +181,10 @@ install.packages(".", repos = NULL, type = "source")
 1. APA p-values from exact computed values
 2. Between- and within-subject raincloud plots
 3. Publication colour palettes, fonts, and figure export
-4. Code recipes for every plot (0.2.0)
-5. Factorial-design and reliability plots (0.2.0)
+4. Code recipes for every plot
+5. Factorial-design and reliability plots
+6. Mediation, moderation and conditional indirect effect figures
+7. Proportion and frequency-bar figures
 
 ## Reproducibility and validation
 
@@ -195,7 +197,7 @@ random seeds.
 The test suite checks exact-value APA formatting, statistical identity under
 matching seeds, argument forwarding, raincloud geometry, palettes, fonts, and
 exports. Run `Rscript tools/check.R` followed by `R CMD build .` and
-`R CMD check --no-manual BetterGG_0.2.4.tar.gz` in native R. In WebR the
+`R CMD check --no-manual BetterGG_<version>.tar.gz` (the file `R CMD build` wrote) in native R. In WebR the
 recipes and the plots work (they are used by the jmv2gg web app), except
 ggstatsplot's parametric and nonparametric pairwise tests: their PMCMRplus
 dependency needs Rmpfr, which WebR does not have.

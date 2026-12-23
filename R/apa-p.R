@@ -11,6 +11,12 @@
 #' apa_p_value(c(0.0456, 0.0004, 0.9999))
 #' @export
 apa_p_value <- function(p, digits = 3L) {
+  if (!is.numeric(digits) || length(digits) != 1L || is.na(digits) || digits < 1 || digits != round(digits)) {
+    stop("BetterGG: 'digits' must be a whole number of at least 1.", call. = FALSE)
+  }
+  if (length(p) && (!(is.numeric(p) || all(is.na(p))) || any(!is.na(p) & (p < 0 | p > 1)))) {
+    stop("BetterGG: a p-value must be a number between 0 and 1.", call. = FALSE)
+  }
   floor_p <- 10^-digits
   lapply(p, function(x) {
     if (is.na(x)) return(list(op = "==", value = "NA"))

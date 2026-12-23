@@ -161,26 +161,30 @@ recipe_proportion <- function(data, x, group = NULL, name = "plot", weights = NU
     if (is.null(weights)) "." else " (weights as frequencies).")
   v <- list(name = name, data = data, cols = .vec(cols), xs = .lit(x), gs = .lit(group_column), conf = .num(conf.level),
     ww = .num(wrap_width), wrap = .wrap_code(wrap_width))
+  # names and values of the caller go in as values of the template, never as template text
+  lit <- function(value) if (is.null(value)) "" else .lit(value)
+  own <- list(success = lit(success), weights = lit(weights), group = lit(group), colour = lit(colour),
+    colour_column = lit(colour_column))
   outcome <- if (is.null(success)) c(
     "# 1. Data: complete cases; {xs} must hold only 0 and 1 (FALSE/TRUE count as 0/1).",
     "{name}_data <- {data}[stats::complete.cases({data}[, {cols}, drop = FALSE]), {cols}, drop = FALSE]",
     "{name}_y <- if (is.numeric({name}_data[[{xs}]]) || is.logical({name}_data[[{xs}]])) as.numeric({name}_data[[{xs}]]) else NA",
     "if (!all({name}_y %in% c(0, 1))) stop(\"BetterGG: \", {xs}, \" must contain only 0 and 1 (or FALSE/TRUE); for categories, name the one counted with success =.\")") else c(
-    paste0("# 1. Data: complete cases; {xs} has two categories and ", .lit(success), " counts as 1."),
+    "# 1. Data: complete cases; {xs} has two categories and {success} counts as 1.",
     "{name}_data <- {data}[stats::complete.cases({data}[, {cols}, drop = FALSE]), {cols}, drop = FALSE]",
-    paste0("{name}_success <- ", .lit(success)),
+    "{name}_success <- {success}",
     "{name}_values <- unique(as.character({name}_data[[{xs}]]))",
     "if (!{name}_success %in% {name}_values) stop(\"BetterGG: \", {xs}, \" has no value \\\"\", {name}_success, \"\\\".\")",
     "if (length({name}_values) > 2L) stop(\"BetterGG: \", {xs}, \" must have two categories, not \", length({name}_values), \".\")",
     "{name}_y <- as.numeric(as.character({name}_data[[{xs}]]) == {name}_success)")
   prep <- do.call(.fill, c(list(paste(c(outcome,
     if (is.null(weights)) "{name}_weight <- rep(1, nrow({name}_data))" else
-      c(paste0("{name}_weight <- {name}_data[[", .lit(weights), "]] # frequency weights"),
+      c("{name}_weight <- {name}_data[[{weights}]] # frequency weights",
         "if (any({name}_weight < 0)) stop(\"BetterGG: weights must not be negative.\")"),
     if (is.null(group)) "{name}_group <- factor(rep({xs}, nrow({name}_data)), levels = {xs})" else
-      paste0("{name}_group <- droplevels(as.factor({name}_data[[", .lit(group), "]]))"),
+      "{name}_group <- droplevels(as.factor({name}_data[[{group}]]))",
     if (is.null(colour)) "{name}_colour <- factor(rep(\"\", nrow({name}_data)))" else
-      paste0("{name}_colour <- droplevels(as.factor({name}_data[[", .lit(colour), "]]))"),
+      "{name}_colour <- droplevels(as.factor({name}_data[[{colour}]]))",
     "",
     "# 2. Proportion of 1s in each condition and its Wilson score interval",
     "# (the interval of prop.test() without continuity correction).",
@@ -200,18 +204,18 @@ recipe_proportion <- function(data, x, group = NULL, name = "plot", weights = NU
     "}))",
     "{name}_summary$level <- factor({name}_summary$level, levels = levels({name}_group))",
     "{name}_summary$colour_level <- factor({name}_summary$colour_level, levels = levels({name}_colour))",
-    "# a share below 0.5% is not shown as 0%",
-    "{name}_summary$label <- ifelse({name}_summary$proportion > 0 & {name}_summary$proportion < 0.005, \"<1%\",",
+    "# a share above 0 that rounds to 0% is shown as <1%, never as 0%",
+    "{name}_summary$label <- ifelse({name}_summary$proportion > 0 & round(100 * {name}_summary$proportion) == 0, \"<1%\",",
     "  paste0(round(100 * {name}_summary$proportion), \"%\"))",
     "# The groups also sit in a column named after their variable, so code that renames",
     "# a variable's categories on a finished figure finds them.",
     "{name}_summary[[{gs}]] <- {name}_summary$level",
-    if (!is.null(colour)) paste0("{name}_summary[[", .lit(colour_column), "]] <- {name}_summary$colour_level"),
+    if (!is.null(colour)) "{name}_summary[[{colour_column}]] <- {name}_summary$colour_level",
     "# Group labels (wrapped at {ww} characters), in group order",
     "{name}_wrap <- {wrap}",
     "{name}_sizes <- tapply({name}_summary$n, {name}_summary$level, sum)",
     "{name}_n_text <- prettyNum(ifelse({name}_sizes > 0 & round({name}_sizes, 2) == 0, signif({name}_sizes, 2), round({name}_sizes, 2)), big.mark = \",\")"),
-    collapse = "\n")), v))
+    collapse = "\n")), v, own))
   stats_code <- if (isTRUE(stats)) .fill(paste(c(
     "# Statistics (statsExpressions, as ggbarstats()): one chi-squared test of the outcome by",
     "# condition (every combination of the groups), Cramer's V with its interval; APA p-values.",

@@ -86,7 +86,7 @@ every chain (\code{ind12} = a1 * d21 * b2, \code{ind123} = a1 * d21 * d32 * b3, 
 covary (Hayes' PROCESS model 4); the serial model is PROCESS model 6.
 The diagram draws one or two mediators (more cannot keep every label
 clear of the arrows); \code{\link[=mediation_table]{mediation_table()}} fits and tabulates models with
-any number of mediators.
+up to nine mediators.
 \code{covariates} predict every mediator and Y. Rows with a missing value in
 a used column are dropped first (complete cases; n is stated in the
 caption). Column names that 'lavaan' cannot read (spaces, hyphens) are

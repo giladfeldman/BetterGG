@@ -291,7 +291,16 @@ ggmoderation <- function(data, x, w, y, covariates = NULL, w.values = NULL, jn =
   qb <- 2 * (b1 * b3 - tcrit^2 * V[sx, it])
   qc <- b1^2 - tcrit^2 * V[sx, sx]
   disc <- qb^2 - 4 * qa * qc
-  roots <- if (disc < 0 || qa == 0) numeric() else sort((-qb + c(-1, 1) * sqrt(disc)) / (2 * qa))
+  # qa == 0 (the interaction exactly at the critical value): the boundary equation is
+  # linear, qb * w + qc = 0, with one root
+  roots <- if (qa == 0) {
+    if (qb == 0) numeric() else -qc / qb
+  } else if (disc < 0) numeric() else {
+    # without subtracting nearly equal numbers: -qb + sqrt(disc) loses the root near 0
+    # when the interaction is close to the critical value (qa close to 0)
+    half <- -(qb + (if (qb < 0) -1 else 1) * sqrt(disc)) / 2
+    if (half == 0) c(0, 0) else sort(c(half / qa, qc / half))
+  }
   sig_at <- function(v) (b1 + b3 * v)^2 - tcrit^2 * (V[sx, sx] + 2 * v * V[sx, it] + v^2 * V[it, it]) > 0
   inside <- roots[roots > wrange[1] & roots < wrange[2]]
   cuts <- c(wrange[1], inside, wrange[2])

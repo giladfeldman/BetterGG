@@ -107,6 +107,7 @@ ggfactorialrain <- function(data, x, y, colour = NULL, facet = NULL, covariates 
     if (nlevels(d[[f]]) < 2L) stop("BetterGG: factor '", f, "' needs at least two observed levels.", call. = FALSE)
   }
   model <- NULL
+  supplied_means <- !is.null(means)
   if (is.null(means)) {
     model_data <- d
     for (f in factors) stats::contrasts(model_data[[f]]) <- stats::contr.sum(nlevels(model_data[[f]]))
@@ -124,6 +125,8 @@ ggfactorialrain <- function(data, x, y, colour = NULL, facet = NULL, covariates 
   }
   for (f in factors) means[[f]] <- factor(as.character(means[[f]]), levels = levels(d[[f]]))
   if (anyNA(means[factors])) stop("BetterGG: 'means' has levels not in the data.", call. = FALSE)
+  # with stats = TRUE the function stops below (no model when 'means' is given)
+  if (supplied_means && !isTRUE(stats)) .check_cell_means(means, factors)
 
   # the subtitle names each term by its axis or legend title, as the reader sees it
   term_labels <- stats::setNames(c(xlab %||% x, if (!is.null(colour)) legend.title %||% colour, facet), factors)
@@ -378,3 +381,19 @@ delayedAssign(".factorial_env", local({
 #' bettergg_stats(ggfactorialrain(tooth, dose, len, colour = supp, stats = TRUE))$tests
 #' @export
 bettergg_stats <- function(plot) attr(plot, "bettergg_stats", exact = TRUE)
+
+# Supplied cell means: at most one row per cell (a subset of the cells is allowed),
+# each with a finite mean and an interval whose limits are in order.
+.check_cell_means <- function(means, factors) {
+  given <- do.call(paste, c(lapply(factors, function(f) as.character(means[[f]])), sep = "\r"))
+  if (anyDuplicated(given)) stop("BetterGG: 'means' has more than one row for a cell.", call. = FALSE)
+  for (v in c("emmean", "lower.CL", "upper.CL")) {
+    if (!is.numeric(means[[v]]) || any(!is.finite(means[[v]]))) {
+      stop("BetterGG: 'means$", v, "' must be finite numbers.", call. = FALSE)
+    }
+  }
+  if (any(means$lower.CL > means$upper.CL)) {
+    stop("BetterGG: 'means' has an interval whose lower limit is above its upper limit.", call. = FALSE)
+  }
+  invisible(TRUE)
+}

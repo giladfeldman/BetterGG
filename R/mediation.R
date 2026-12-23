@@ -16,7 +16,7 @@
 #' covary (Hayes' PROCESS model 4); the serial model is PROCESS model 6.
 #' The diagram draws one or two mediators (more cannot keep every label
 #' clear of the arrows); [mediation_table()] fits and tabulates models with
-#' any number of mediators.
+#' up to nine mediators.
 #' `covariates` predict every mediator and Y. Rows with a missing value in
 #' a used column are dropped first (complete cases; n is stated in the
 #' caption). Column names that 'lavaan' cannot read (spaces, hyphens) are
@@ -334,6 +334,10 @@ mediation_table <- function(data, x, m, y, ...) {
   .med_require_lavaan()
   .med_check_boot(boot)
   if (!length(m)) stop("BetterGG: give at least one mediator.", call. = FALSE)
+  if (length(m) > 9L) {
+    stop("BetterGG: at most nine mediators (the path names a1, d21, ind123 number each mediator with one digit).",
+      call. = FALSE)
+  }
   if (!is.null(covariates) && (!is.character(covariates) || anyNA(covariates))) {
     stop("BetterGG: 'covariates' must be column names as text.", call. = FALSE)
   }
@@ -434,8 +438,20 @@ mediation_table <- function(data, x, m, y, ...) {
   if (k < 1L || sum(grepl("^b[0-9]$", e$path)) != k || !"cp" %in% e$path) {
     stop("BetterGG: 'estimates' needs a and b paths for every mediator and the direct path cp.", call. = FALSE)
   }
-  if (!all(paste0("a", seq_len(k)) %in% e$path)) {
+  if (!all(c(paste0("a", seq_len(k)), paste0("b", seq_len(k))) %in% e$path)) {
     stop("BetterGG: number the mediators' paths a1, b1, a2, b2, ...", call. = FALSE)
+  }
+  if (any(!is.finite(e$est)) || any(!is.finite(e$ci.low)) || any(!is.finite(e$ci.high))) {
+    stop("BetterGG: 'estimates' needs finite numbers in est, ci.low and ci.high.", call. = FALSE)
+  }
+  if (any(e$ci.low > e$ci.high)) {
+    stop("BetterGG: 'estimates' has an interval whose lower limit is above its upper limit.", call. = FALSE)
+  }
+  if ("se" %in% names(e) && !(is.numeric(e$se) || all(is.na(e$se)))) {
+    stop("BetterGG: 'estimates$se' must be numbers.", call. = FALSE)
+  }
+  if ("p" %in% names(e) && (!(is.numeric(e$p) || all(is.na(e$p))) || any(!is.na(e$p) & (e$p < 0 | e$p > 1)))) {
+    stop("BetterGG: 'estimates$p' must be numbers between 0 and 1.", call. = FALSE)
   }
   # the table's own interval level and scale win over the plotting defaults
   if ("conf.level" %in% names(e)) {
@@ -468,7 +484,7 @@ mediation_table <- function(data, x, m, y, ...) {
   list(stats = stats, fit = NULL, x = x, m = m, y = y, serial = any(grepl("^d", stats$path)),
     n = NA, boot = NA, ci.type = NA, conf.level = conf.level,
     # unknown unless the supplier says: the caption then says "Coefficients"
-    standardized = if ("standardized" %in% names(e)) isTRUE(all(stats$standardized)) else NA,
+    standardized = if ("standardized" %in% names(e) && !all(is.na(stats$standardized))) isTRUE(all(stats$standardized)) else NA,
     seed = NULL, covariates = NULL, supplied = TRUE)
 }
 

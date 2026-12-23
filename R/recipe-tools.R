@@ -40,14 +40,25 @@
 }
 
 # Fill {key} placeholders in a code template.
+# Every placeholder of the template is replaced once, by its own value: text that
+# comes in through a value (a title such as "Study {pilot}") is never read as a
+# placeholder, so it cannot be replaced by another argument's code or stop the recipe.
 .fill <- function(template, ...) {
   values <- list(...)
-  for (key in names(values)) {
-    template <- gsub(paste0("{", key, "}"), values[[key]], template, fixed = TRUE)
-  }
-  if (grepl("\\{[a-z_]+\\}", template)) {
+  found <- gregexpr("\\{[A-Za-z_][A-Za-z0-9_]*\\}", template)
+  braced <- regmatches(template, found)[[1]]
+  if (!length(braced)) return(template)
+  keys <- substr(braced, 2L, nchar(braced) - 1L)
+  known <- keys %in% names(values)
+  if (any(!known & grepl("^[a-z_]+$", keys))) {
     stop("BetterGG recipe: unfilled placeholder in ", template, call. = FALSE)
   }
+  braced[known] <- vapply(keys[known], function(key) {
+    value <- as.character(values[[key]])
+    if (length(value) != 1L || is.na(value)) stop("BetterGG recipe: no single value for {", key, "}", call. = FALSE)
+    value
+  }, character(1))
+  regmatches(template, found) <- list(braced)
   template
 }
 

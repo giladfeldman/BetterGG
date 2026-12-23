@@ -348,6 +348,26 @@
 #'   c(0.20, 0.01, 0.03))
 #' @export
 pairwise_letters <- function(groups, group1, group2, p.value, alpha = 0.05) {
+  if (!is.numeric(alpha) || length(alpha) != 1L || is.na(alpha) || alpha <= 0 || alpha >= 1) {
+    stop("BetterGG: 'alpha' must be one number between 0 and 1.", call. = FALSE)
+  }
+  if (!(is.numeric(p.value) || all(is.na(p.value))) || any(!is.na(p.value) & (p.value < 0 | p.value > 1))) {
+    stop("BetterGG: every pairwise p-value must be a number between 0 and 1.", call. = FALSE)
+  }
+  groups <- as.character(groups)
+  if (anyDuplicated(groups)) stop("BetterGG: a group is named twice in 'groups'.", call. = FALSE)
+  if (length(group1) == length(group2)) {
+    a <- as.character(group1)
+    b <- as.character(group2)
+    if (any(a == b, na.rm = TRUE)) stop("BetterGG: a pairwise comparison compares a group with itself.", call. = FALSE)
+    pairs <- paste(pmin(a, b), pmax(a, b), sep = "\r")
+    if (anyDuplicated(pairs)) stop("BetterGG: a pair of groups is compared twice.", call. = FALSE)
+    wanted <- length(groups) * (length(groups) - 1L) / 2
+    if (length(pairs) < wanted && all(c(a, b) %in% groups)) {
+      warning("BetterGG: ", wanted - length(pairs), " of the ", wanted, " pairs of groups have no comparison; ",
+        "they are treated as not significantly different.", call. = FALSE)
+    }
+  }
   .letters_from_pairs(groups, group1, group2, p.value, alpha)
 }
 

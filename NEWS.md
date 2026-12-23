@@ -1,3 +1,41 @@
+# BetterGG (development version)
+
+Statistics and labels that change:
+
+- **`recipe_barstats()` / `recipe_piestats()`, test under each bar**: the goodness-of-fit test of a
+  bar now counts every category of the figure, so a category with no cases in that bar counts as 0
+  (as `ggbarstats()` itself tests it). Before, such a category was left out of the test: a bar
+  with 50, 50 and 0 cases was labelled *p* = 1.000 (chi-squared 0, 1 df) where the test over the
+  three categories gives chi-squared 50, 2 df, *p* < .001. Bars that hold every category are
+  unchanged.
+- **`recipe_scatterstats(bf.message = TRUE)`** writes the Bayes factor caption; the option was
+  ignored.
+- **`ggmoderation()`, Johnson-Neyman**: when the interaction is exactly at the critical value the
+  boundary equation is linear and has one root, which is now found (it was reported as "no
+  boundary").
+  Very close to that value the boundary no longer loses digits to rounding.
+- **`ggfreqbars()` / `ggproportion()`**: a share above 0 that rounds to 0% is labelled "<1%"
+  (0.5% was labelled "0%").
+
+Text passed into recipes:
+
+- Labels and titles with braces ("Study {pilot}") are kept as text in every recipe. Before, such a
+  title stopped the recipe, and a label equal to another argument's placeholder was replaced by
+  that argument's code. The same holds for column names and for `success =` in
+  `recipe_proportion()`.
+
+Checks of supplied values (an error instead of a figure that looks complete):
+
+- `pairwise_letters()`: p-values and `alpha` outside 0-1, a group compared with itself and a pair
+  given twice are errors; pairs with no comparison give a warning.
+- `ggmediation(estimates = )`: the b paths must be numbered like the a paths; estimates and
+  interval limits must be finite and in order; p-values between 0 and 1; a `standardized` column
+  of `NA` reads "Coefficients", as without the column.
+- `mediation_table()` and `ggmediation()` refuse more than nine mediators (the path names number
+  each mediator with one digit; the help page said "any number").
+- `ggfactorialrain(means = )`: at most one row per cell, finite means, interval limits in order.
+- `apa_p_value()`: a value outside 0-1 and `digits` below 1 are errors.
+
 # BetterGG 0.2.6
 
 Fixes to how 0.2.5 figures look, found by reading rendered publication figures. No statistic

@@ -81,10 +81,11 @@ recipe_freqbars <- function(data, x, name = "plot", counts = NULL, weights = NUL
   # A variable named like a summary column keeps its categories in `level`.
   cells_column <- if (x %in% c("counts", "perc", "label")) "level" else x
   v <- list(name = name, data = data, cols = .vec(cols), xs = .lit(x), cs = .lit(cells_column),
-    X = .sym(cells_column), ww = .num(wrap_width))
+    X = .sym(cells_column), ww = .num(wrap_width),
+    weights = if (is.null(weights)) "" else .lit(weights), count_column = if (is.null(counts)) "" else .lit(counts))
   weight <- paste(c("rep(1, nrow({name}_data))",
-    if (!is.null(weights)) paste0("{name}_data[[", .lit(weights), "]]"),
-    if (!is.null(counts)) paste0("{name}_data[[", .lit(counts), "]]")), collapse = " * ")
+    if (!is.null(weights)) "{name}_data[[{weights}]]",
+    if (!is.null(counts)) "{name}_data[[{count_column}]]"), collapse = " * ")
   horizontal <- switch(orientation, auto = "!{name}_ordered && (nlevels({name}_data[[{xs}]]) > 8L || {name}_long)",
     vertical = "FALSE", horizontal = "TRUE")
   by_count <- switch(sort, auto = "{name}_horizontal && !{name}_ordered", count = "TRUE", levels = "FALSE")
@@ -94,8 +95,8 @@ recipe_freqbars <- function(data, x, name = "plot", counts = NULL, weights = NUL
     "{name}_data[[{xs}]] <- as.factor({name}_data[[{xs}]])",
     paste0("{name}_weight <- ", weight),
     if (!is.null(weights) || !is.null(counts)) c(
-      if (!is.null(weights)) paste0("if (any({name}_data[[", .lit(weights), "]] < 0)) stop(\"BetterGG: weights must not be negative.\")"),
-      if (!is.null(counts)) paste0("if (any({name}_data[[", .lit(counts), "]] < 0)) stop(\"BetterGG: counts must not be negative.\")"),
+      if (!is.null(weights)) "if (any({name}_data[[{weights}]] < 0)) stop(\"BetterGG: weights must not be negative.\")",
+      if (!is.null(counts)) "if (any({name}_data[[{count_column}]] < 0)) stop(\"BetterGG: counts must not be negative.\")",
       "if (sum({name}_weight) <= 0) stop(\"BetterGG: there are no weighted cases.\")"),
     "",
     paste0("# 2. Count", if (is.null(weights) && is.null(counts)) "" else " (weighted)",
@@ -103,8 +104,8 @@ recipe_freqbars <- function(data, x, name = "plot", counts = NULL, weights = NUL
     "{name}_cells <- as.data.frame(stats::xtabs({name}_weight ~ {name}_data[[{xs}]]), responseName = \"counts\")",
     "names({name}_cells)[1] <- {cs}",
     "{name}_cells$perc <- 100 * {name}_cells$counts / sum({name}_cells$counts)",
-    "# a share below 0.5% is not shown as 0%",
-    "{name}_cells$label <- ifelse({name}_cells$perc > 0 & {name}_cells$perc < 0.5, \"<1%\", paste0(round({name}_cells$perc), \"%\"))",
+    "# a share above 0 that rounds to 0% is shown as <1%, never as 0%",
+    "{name}_cells$label <- ifelse({name}_cells$perc > 0 & round({name}_cells$perc) == 0, \"<1%\", paste0(round({name}_cells$perc), \"%\"))",
     "{name}_n <- prettyNum(ifelse(sum({name}_cells$counts) > 0 & round(sum({name}_cells$counts), 2) == 0, signif(sum({name}_cells$counts), 2), round(sum({name}_cells$counts), 2)), big.mark = \",\")",
     "# An ordered factor with more than 11 levels is not a rating scale: drawn as unordered.",
     "{name}_ordered <- is.ordered({name}_data[[{xs}]]) && nlevels({name}_data[[{xs}]]) <= 11L",

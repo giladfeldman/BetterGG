@@ -172,7 +172,7 @@ recipe_scatterstats <- function(data, x, y, name = "plot", type = "parametric", 
     "{name}_test <- statsExpressions::corr_test({name}_data, x = {X}, y = {Y}, type = {type},",
     "  conf.level = {conf}, tr = {tr}, digits = 2L)",
     "{name}_subtitle <- figure_apa_p({name}_test$expression[[1]], {name}_test$p.value[[1]], {name}_test)",
-    if (isTRUE(bf.message) && type == "\"parametric\"") paste(
+    if (isTRUE(bf.message) && type == "parametric") paste(
       "{name}_bayes <- statsExpressions::corr_test({name}_data, x = {X}, y = {Y}, type = \"bayes\",",
       "  conf.level = {conf})",
       "{name}_caption <- figure_apa_p({name}_bayes$expression[[1]], NULL, {name}_bayes)", sep = "\n") else "{name}_caption <- NULL",
@@ -492,14 +492,14 @@ recipe_piestats <- function(data, x, y = NULL, name = "plot", counts = NULL, sta
       "# One row per case: repeat each row by its count.",
       "if (any({name}_data[[{cs}]] < 0 | {name}_data[[{cs}]] %% 1 != 0)) stop(\"BetterGG: counts must be whole numbers, not negative.\")",
       "{name}_data <- {name}_data[rep(seq_len(nrow({name}_data)), {name}_data[[{cs}]]), setdiff(names({name}_data), {cs}), drop = FALSE]"),
-    paste0("for (column in ", .vec(c(x, y, facet)), ") {name}_data[[column]] <- as.factor({name}_data[[column]])"),
+    "for (column in {categories}) {name}_data[[column]] <- as.factor({name}_data[[column]])",
     if (!is.null(weights)) c("{name}_weight <- {name}_data[[{ws}]]",
       "if (any({name}_weight < 0)) stop(\"BetterGG: weights must not be negative.\")",
       "if (sum({name}_weight) <= 0) stop(\"BetterGG: there are no weighted cases.\")") else
       "{name}_weight <- rep(1, nrow({name}_data))",
     "",
     "# 2. Count{weighted} and percentage of each category{within}."),
-    collapse = "\n")), c(v, within = if (is.null(y)) "" else " within each bar",
+    collapse = "\n")), c(v, categories = .vec(c(x, y, facet)), within = if (is.null(y)) "" else " within each bar",
     weighted = if (is.null(weights)) "" else " (weighted)")))
   # xtabs() sums the weights of each cell (1 per case without weights)
   terms <- paste(c(by, x), collapse = " + ")
@@ -575,11 +575,13 @@ recipe_piestats <- function(data, x, y = NULL, name = "plot", counts = NULL, sta
   }
   if (two_way) {
     code <- .code(code, .apa_decimals_code("figure_number", bounded = FALSE), do.call(.fill, c(list(paste(
-      "# Goodness-of-fit test of the categories within each bar",
+      "# Goodness-of-fit test of the categories within each bar: equal shares of every",
+      "# category in the figure, so a category with no cases in a bar counts as 0 (as ggbarstats does)",
+      "{name}_categories <- levels(droplevels({name}_data[[{xs}]]))",
       "{name}_bar_tests <- do.call(rbind, lapply(levels({name}_data[[{ys}]]), function(level) {",
       "  part <- {name}_data[{name}_data[[{ys}]] == level, , drop = FALSE]",
-      "  observed <- table(droplevels(part[[{xs}]]))",
-      "  test <- if (length(observed) > 1L) suppressWarnings(stats::chisq.test(observed)) else NULL",
+      "  observed <- table(factor(part[[{xs}]], levels = {name}_categories))",
+      "  test <- if (length(observed) > 1L && sum(observed) > 0) suppressWarnings(stats::chisq.test(observed)) else NULL",
       "  p <- if (is.null(test)) NA_real_ else test$p.value",
       "  data.frame(level = level, n = sum(observed),",
       "    statistic = if (is.null(test)) NA_real_ else unname(test$statistic),",
@@ -593,7 +595,7 @@ recipe_piestats <- function(data, x, y = NULL, name = "plot", counts = NULL, sta
       "  figure_apa_p(paste0(\"list(~chi['gof']^2~(\", {name}_bar_tests$df[i], \")==\", figure_number({name}_bar_tests$statistic[i]),",
       "    \", ~italic(p)=='\", formatC({name}_bar_tests$p[i], format = \"f\", digits = 2), \"', ~italic(n)=='\", {name}_bar_tests$n[i], \"')\"),",
       "    {name}_bar_tests$p[i])), collapse = \"\"), character(1))",
-      "# A bar with a single category has no test: say so instead of printing p = NA",
+      "# A figure with a single category has no test: say so instead of printing p = NA",
       "{name}_bar_tests$p_label[is.na({name}_bar_tests$p)] <- \"list(~'not estimable')\"",
       "{name}_bar_tests$test_label[is.na({name}_bar_tests$p)] <- \"list(~'not estimable')\"",
       sep = "\n")), v)))

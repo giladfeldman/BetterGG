@@ -1,4 +1,16 @@
-# BetterGG (development version)
+# BetterGG 0.2.7
+
+**Corrects numbers printed by earlier versions. Run the code again if your figure is one of these
+(statistics switched on, code written by a `recipe_*()` function):**
+
+| Figure | Versions | Printed before | Correct |
+|---|---|---|---|
+| `recipe_barstats()`, two-way `recipe_piestats()`: a bar or pie with no cases in one category | 0.2.0 to 0.2.6 | counts 10, 10, 0: *p* > .999 | *p* = .007 |
+| `recipe_coefstats()` on a mixed model from 'lmerTest' | 0.2.0 to 0.2.6 | *t*(116) = 19.08, *p* > .999 | *t* = 3.73, *p* < .001 (now refused) |
+| `recipe_factorialrain(means =, model =)`, model fitted without an intercept, first factor | 0.2.0 to 0.2.6 | *F*(3, 54) = 799.8 | *F*(2, 54) = 6.12 (now refused) |
+
+`ggbarstats()`, `ggpiestats()` and `ggcoefstats()` themselves printed the right values, and so did
+bars and pies with cases in every category.
 
 Statistics and labels that change:
 

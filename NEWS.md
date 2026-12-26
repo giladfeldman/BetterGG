@@ -1,7 +1,8 @@
 # BetterGG 0.2.7
 
-**Corrects numbers printed by earlier versions. Run the code again if your figure is one of these
-(statistics switched on, code written by a `recipe_*()` function):**
+**Corrects numbers printed by earlier versions. If your figure is one of these (statistics switched
+on, code written by a `recipe_*()` function), create the code again with this version and run it;
+saved code from an earlier version still prints the old number:**
 
 | Figure | Versions | Printed before | Correct |
 |---|---|---|---|

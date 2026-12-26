@@ -5,6 +5,19 @@ It loads on top of ggstatsplot and gives you the same plotting functions with
 APA-style p-values. ggstatsplot itself stays untouched, so every update to it
 reaches you as soon as you update it.
 
+## Correction: some figures made with versions 0.2.0 to 0.2.6
+
+Code written by a `recipe_*()` function with `stats = TRUE` could print wrong statistics in three cases:
+
+- `recipe_barstats()` and two-way `recipe_piestats()`: the test of a bar or pie with **no cases in one
+  category**. Counts of 10, 10 and 0 were labelled *p* > .999; the correct value is *p* = .007.
+- `recipe_coefstats()` on a mixed model from 'lmerTest': the degrees of freedom were shown as *t*, and *t* as *p*.
+- `recipe_factorialrain(means =, model =)` with a model fitted without an intercept: the test of the first factor.
+
+If you have such a figure, install version 0.2.7 or later, create the code again with the recipe, and run it.
+The last two cases now stop with a message instead of printing a number. `ggbarstats()`, `ggpiestats()` and
+`ggcoefstats()` themselves printed the right values. Details: [NEWS.md](NEWS.md).
+
 ## What it changes
 
 | ggstatsplot shows | BetterGG shows |
